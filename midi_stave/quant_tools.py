@@ -1,10 +1,13 @@
 """Shape MIDI timing: time-based or grid quantise with strength, swing, humanise, legato / slur and a MIDI-number range.
 
 CHANGELOG
+2026-11-29  From / To note boxes show and accept note names (pitch_spin.py, v2.0.9-96).
 2026-10-26  New.
 """
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel,
                                QPushButton, QSpinBox, QVBoxLayout)
+
+from pitch_spin import NoteSpinBox
 
 GRIDS = (("1/4 beat (16th)", 0.25), ("1/2 beat (8th)", 0.5), ("1 beat", 1.0), ("1/8 beat (32nd)", 0.125),
          ("1/3 beat (triplet 8th)", 1 / 3), ("1/6 beat (triplet 16th)", 1 / 6), ("2 beats", 2.0))
@@ -53,11 +56,11 @@ class ShapeDialog(QDialog):
         self.gap.setValue(1.0)
         self.gap.setSuffix(" beats")
         self.gap.setToolTip("Organ-friendly mode: gaps up to this length between notes of one part are closed.")
-        self.lo, self.hi = QSpinBox(), QSpinBox()
+        self.lo, self.hi = NoteSpinBox(), NoteSpinBox()
         for box, value in ((self.lo, 0), (self.hi, 127)):
             box.setRange(0, 127)
             box.setValue(value)
-        self.hi.setToolTip("Only MIDI notes numbered from-to are touched (e.g. 0-47 = pedal). Middle C is 60.")
+        self.hi.setToolTip("Only the notes from-to are touched (e.g. 0-47 or C-1 to B2 = pedal). Type a number or a note name (c3, f#4); middle C is 60 = C4.")
         self.selected_only = QCheckBox("Selected notes only")
         self.selected_only.setChecked(bool(stave.sel_notes))
         for text, w in (("Quantise by", self.mode), ("Grid step", self.grid), ("Time step", self.ms), ("Strength", self.strength),

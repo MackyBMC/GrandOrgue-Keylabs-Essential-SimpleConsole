@@ -1,6 +1,10 @@
 """Optional PySide6 dashboard for the KeyLab bridge.
 
 CHANGELOG
+2026-11-29  View > Mouse cursors...: drawn cursors for the whole app (pointer, resize, move, grab, cross, not-allowed), size / colours / on-off (cursor_theme.py); installed when the window opens (v2.0.9-95).
+2026-11-28  Closing the app asks Save project / Export MIDI / Discard / Cancel when the Stave Station / Piano Roll have unsaved changes; File > Save project writes the .ss now (Stave.save_now).
+2026-11-28  Window > "Tile Bridge / Stave / Roll" (Ctrl+Alt+T): the three tabs become dock windows that can float, split into quadrants and nest, with slim title bars and 3 px separators; switching it off puts them back as tabs. The Alt+1..3 window shortcuts raise the tile in this mode.
+2026-11-28  Stave Station and Piano Roll are built in the background right after the main window is shown (config key stave_prewarm, default on), so the first visit of their tabs only docks the finished pages. show_stave_editor is split into _ensure_stave_editor (build + hooks, idempotent) and the docking part.
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
 2026-11-27  Modularisation (v2.0.9-68): SheetMusicWindow moved to gui/sheet_music.py (parent check is now a runtime Protocol, SheetMusicHost); BridgeWindow is the only class left here.
 2026-11-27  Modularisation (v2.0.9-65): WindowMemory, ActiveTickDelegate, _MiniRoll, StarRating, OrganImageLabel, StopGridWidget / Dialog, OrganFaqDialog, SetterWikiPage, SetterGuidePanel, ConfigEditor (+ its tables) moved verbatim to the gui/ package and re-imported here; no behaviour change. SheetMusicWindow and BridgeWindow stay (SheetMusicWindow checks isinstance(parent, BridgeWindow)).
@@ -1351,6 +1355,16 @@ class BridgeWindow(QMainWindow):
             self.bridge.post_ui_event("theme", mode)
         self._theme_children()
 
+    def show_cursor_dialog(self):
+        """View > Mouse cursors...: size / colours / on-off of the drawn cursors used all over the app."""
+        import cursor_theme
+        def refresh_tool():
+            stave = getattr(self, "stave_window", None)
+            if stave is not None:
+                getattr(importlib.import_module("chrome"), "set_tool")(stave, getattr(stave, "tool", "select"))
+        dialog = cursor_theme.CursorDialog(self, refresh_tool)
+        dialog.exec()
+
     def show_appearance(self):
         from themes_ui import AppearanceDialog
         dialog = AppearanceDialog(self, getattr(self, "stave_window", None))
@@ -2001,11 +2015,81 @@ class BridgeWindow(QMainWindow):
                 setattr(widget, "_record_dock", dock_in(widget, self.record_center, "Record center", "dockRecord",
                                                          Qt.DockWidgetArea.BottomDockWidgetArea, "roll"))
         widget.show()
-        self.top_tabs.blockSignals(True)
-        self.top_tabs.setCurrentWidget(page)
-        self.top_tabs.blockSignals(False)
+        if self.top_tabs.indexOf(page) >= 0:                      # in tile mode the page is a dock, not a tab
+            self.top_tabs.blockSignals(True)
+            self.top_tabs.setCurrentWidget(page)
+            self.top_tabs.blockSignals(False)
         self._apply_menus()
         return page
+
+    _tiled = False
+    _tile_docks = None
+    _tile_sheet = ""
+
+    def _goto_window(self, index):
+        """Alt+1..3 / View menu: show a tab, or raise its tile in tile mode."""
+        if self._tiled and self._tile_docks:
+            dock = self._tile_docks[index]
+            dock.show()
+            dock.raise_()
+            dock.setFocus()
+        else:
+            self.top_tabs.setCurrentIndex(index)
+
+    def set_tiled(self, on):
+        """Bridge / Stave Station / Piano Roll as dock windows (float, tile, nest) instead of tabs; off puts them back as tabs."""
+        from PySide6.QtWidgets import QDockWidget
+        on = bool(on)
+        if on == self._tiled:
+            return
+        pages = [(self.top_tabs.widget(0), "Bridge", "bridge"),
+                 (self._tab_pages["stave"][0], "Stave Station", "stave"), (self._tab_pages["roll"][0], "Piano Roll", "roll")]
+        if on:
+            try:
+                self._ensure_stave_editor()
+                self._prewarm_dock_stave()
+                self._prewarm_roll()
+            except Exception as exc:
+                print(f"[tiles] editors not built: {exc}", flush=True)
+            self.top_tabs.blockSignals(True)
+            for _page, _title, _key in reversed(pages):
+                self.top_tabs.removeTab(self.top_tabs.indexOf(_page))
+            self.top_tabs.blockSignals(False)
+            self._tile_sheet = self.styleSheet()
+            self.setStyleSheet(self._tile_sheet + "QMainWindow::separator { width: 3px; height: 3px; }")
+            self.setDockNestingEnabled(True)
+            docks = []
+            for page, title, key in pages:
+                dock = QDockWidget(title, self)
+                dock.setObjectName("tile_" + key)
+                dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable | QDockWidget.DockWidgetFeature.DockWidgetFloatable)
+                dock.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
+                dock.setStyleSheet("QDockWidget::title { padding: 1px 6px; margin: 0px; }")
+                dock.setWidget(page)
+                page.show()
+                docks.append(dock)
+            self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, docks[0])
+            self.splitDockWidget(docks[0], docks[1], Qt.Orientation.Horizontal)
+            self.splitDockWidget(docks[1], docks[2], Qt.Orientation.Vertical)
+            self.top_tabs.hide()
+            self._tile_docks = docks
+        else:
+            docks = self._tile_docks or []
+            self.top_tabs.blockSignals(True)
+            for dock, (_p, title, _k) in zip(docks, [(None, "Bridge", ""), (None, "Stave Station", ""), (None, "Piano Roll", "")]):
+                page = dock.widget()
+                if page is not None:
+                    dock.setWidget(None)
+                    self.top_tabs.addTab(page, title)
+                self.removeDockWidget(dock)
+                dock.deleteLater()
+            self.top_tabs.blockSignals(False)
+            self._tile_docks = None
+            self.setStyleSheet(self._tile_sheet)
+            self.top_tabs.show()
+            self.top_tabs.setCurrentIndex(0)
+        self._tiled = on
+        self._apply_menus()
 
     def _merge_menus(self, key):
         """Move the menus of an embedded editor window (stave / roll) into the main menu bar's menus of the same name."""
@@ -2066,7 +2150,7 @@ class BridgeWindow(QMainWindow):
             self._merge_menus(key)
             for entry in self._merged[key]:
                 item = entry[0]
-                if tab == index:
+                if tab == index or self._tiled:
                     item.setEnabled(entry[1])
                 else:
                     if item.isEnabled():
@@ -2076,8 +2160,12 @@ class BridgeWindow(QMainWindow):
     def _on_top_tab(self, index):
         """First visit to Stave Station / Piano Roll loads the editor."""
         if index == 1 or index == 2:
-            if getattr(self, "stave_window", None) is None:
+            stave = getattr(self, "stave_window", None)
+            if stave is None or self._tab_pages["stave"][1].indexOf(stave) < 0:
                 self.show_stave_editor()
+            elif not getattr(self, "_editor_followed", False):
+                self._editor_followed = True
+                self._follow_take()                                   # first visit of a pre-built editor: open the main window's file
             if index == 2 and getattr(self, "stave_window", None) is not None:
                 self.stave_window.show_roll()
             self.top_tabs.blockSignals(True)
@@ -2108,7 +2196,7 @@ class BridgeWindow(QMainWindow):
         add(file_menu, "Export for &GrandOrgue (native MIDI)...", self.export_native)
         file_menu.addSeparator()
         add(file_menu, "&Save MIDI as...", self._save_midi_as, "Ctrl+S")
-        add(file_menu, "Save pro&ject", stave_action("flush_project"))
+        add(file_menu, "Save pro&ject", stave_action("save_now"))
         add(file_menu, "Save project &as...", stave_action("save_project_as", True))
         file_menu.addSeparator()
         add(file_menu, "&Quit", self.close, "Ctrl+Q")
@@ -2119,9 +2207,10 @@ class BridgeWindow(QMainWindow):
         edit_menu.addSeparator()
         add(edit_menu, "&Appearance...", self.show_appearance)
         view_menu = bar.addMenu("&View")
-        add(view_menu, "&Stave Station", lambda: self.top_tabs.setCurrentIndex(1))
-        add(view_menu, "&Piano Roll", lambda: self.top_tabs.setCurrentIndex(2))
+        add(view_menu, "&Stave Station", lambda: self._goto_window(1))
+        add(view_menu, "&Piano Roll", lambda: self._goto_window(2))
         add(view_menu, "S&heet music", self.show_sheet_music)
+        add(view_menu, "Mouse &cursors...", self.show_cursor_dialog)
         add(view_menu, "&LCD float / dock", self.toggle_lcd_float)
         edits = add(view_menu, "Play stave &edits in the main window", lambda: None)
         edits.setCheckable(True)
@@ -2137,8 +2226,12 @@ class BridgeWindow(QMainWindow):
             self._placeholders[menu] = placeholder
         window_menu = bar.addMenu("&Window")
         for index, name in enumerate(("&Bridge", "&Stave Station", "&Piano Roll")):
-            add(window_menu, name, lambda i=index: self.top_tabs.setCurrentIndex(i), f"Alt+{index + 1}")
+            add(window_menu, name, lambda i=index: self._goto_window(i), f"Alt+{index + 1}")
         window_menu.addSeparator()
+        tile = add(window_menu, "&Tile Bridge / Stave / Roll as windows", lambda: None, "Ctrl+Alt+T")
+        tile.setCheckable(True)
+        tile.toggled.connect(self.set_tiled)
+        tile.setToolTip("On: the three tabs become windows that float, split into quadrants and nest. Off: back to tabs.")
         add(window_menu, "&KeyLab LCD panel: collapse / expand", lambda: self.lcd_box.setChecked(not self.lcd_box.isChecked()))
         help_menu = bar.addMenu("&Help")
         add(help_menu, "&Licenses", self.show_licenses)
@@ -2150,40 +2243,86 @@ class BridgeWindow(QMainWindow):
     def show_stave_editor(self):
         """MIDI to Stave editor (midi_stave folder next to this file), opened like the sheet music viewer."""
         try:
-            if getattr(self, "stave_window", None) is None:
-                folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "midi_stave")
-                if folder not in sys.path:
-                    sys.path.insert(0, folder)
-                stave_module = importlib.import_module("midi_stave")
-                if not hasattr(stave_module, "Stave"):
-                    stave_module = importlib.import_module("midi_stave.midi_stave")
-                getattr(importlib.import_module("render"), "init_verovio")()
-                self.stave_window = getattr(stave_module, "Stave")()
-                self.stave_window.registration_hint = self._registration_hint      # default Instrument text for new tracks
-                self.stave_window.set_tempo_controller(self.bridge.tempo)
-                self.stave_window.play_hook = lambda path, offset=0.0: self.bridge.post_ui_event("preview_play", f"{path}|@{offset}")
-                self.stave_window.seek_hook = lambda t: self.bridge.post_ui_event("take_seek", t)
-                self.stave_window.stop_hook = lambda: self.bridge.post_ui_event("preview_stop")
-                self.stave_window.pause_hook = self.bridge.take_player.pause
-                self.stave_window.paused_hook = lambda: self.bridge.take_player.paused
-                self.stave_window.pos_hook = lambda: self.bridge.take_player.position()
-                self.stave_window.raw_playing_hook = lambda: not os.path.basename(str(self.bridge.take_to_play or "")).startswith("_preview")
-                self.stave_window.chord_hook = lambda items, hold: self.bridge.post_ui_event("chord", (items, hold))
-                self.stave_window.gate_hook = lambda on, items: self.bridge.post_ui_event("gate", (on, items))
-                self.bridge.stave_step_hook = self.stave_window.hw_step
-                self.stave_window.loaded_hook = self._stave_loaded
-                self.stave_window.roll_host = lambda roll: self._dock_widget("roll", roll, "Piano roll")
-                self.stave_window.transport_factory = self._new_transport_bar
-                self.stave_window.install_transport(self._new_transport_bar())
-                midi_dir = getattr(self.bridge, "midi_dir", "")
-                if midi_dir and hasattr(self.stave_window, "default_dir"):
-                    self.stave_window.default_dir = midi_dir
+            self._ensure_stave_editor()
             self._theme_children()
             self._dock_widget("stave", self.stave_window, "Stave editor")
+            self._editor_followed = True
             self._follow_take()                                       # the editor opens on the main window's file
         except Exception as exc:
             QMessageBox.warning(self, "Stave editor", f"Could not open the stave editor: {exc}\n"
                                 "Install its libraries: pip install music21 verovio mido")
+
+    def _ensure_stave_editor(self):
+        """Build the Stave editor and wire its hooks once (no docking, no tab change); safe to call from the background pre-build."""
+        if getattr(self, "stave_window", None) is None:
+            folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "midi_stave")
+            if folder not in sys.path:
+                sys.path.insert(0, folder)
+            stave_module = importlib.import_module("midi_stave")
+            if not hasattr(stave_module, "Stave"):
+                stave_module = importlib.import_module("midi_stave.midi_stave")
+            getattr(importlib.import_module("render"), "init_verovio")()
+            self.stave_window = getattr(stave_module, "Stave")()
+            self.stave_window.registration_hint = self._registration_hint      # default Instrument text for new tracks
+            self.stave_window.set_tempo_controller(self.bridge.tempo)
+            self.stave_window.play_hook = lambda path, offset=0.0: self.bridge.post_ui_event("preview_play", f"{path}|@{offset}")
+            self.stave_window.seek_hook = lambda t: self.bridge.post_ui_event("take_seek", t)
+            self.stave_window.stop_hook = lambda: self.bridge.post_ui_event("preview_stop")
+            self.stave_window.pause_hook = self.bridge.take_player.pause
+            self.stave_window.paused_hook = lambda: self.bridge.take_player.paused
+            self.stave_window.pos_hook = lambda: self.bridge.take_player.position()
+            self.stave_window.raw_playing_hook = lambda: not os.path.basename(str(self.bridge.take_to_play or "")).startswith("_preview")
+            self.stave_window.chord_hook = lambda items, hold: self.bridge.post_ui_event("chord", (items, hold))
+            self.stave_window.gate_hook = lambda on, items: self.bridge.post_ui_event("gate", (on, items))
+            self.bridge.stave_step_hook = self.stave_window.hw_step
+            self.stave_window.loaded_hook = self._stave_loaded
+            self.stave_window.roll_host = lambda roll: self._dock_widget("roll", roll, "Piano roll")
+            self.stave_window.transport_factory = self._new_transport_bar
+            self.stave_window.install_transport(self._new_transport_bar())
+            midi_dir = getattr(self.bridge, "midi_dir", "")
+            if midi_dir and hasattr(self.stave_window, "default_dir"):
+                self.stave_window.default_dir = midi_dir
+        return self.stave_window
+
+    def prewarm_editors(self):
+        """Build the Stave Station and Piano Roll pages in the background, one small step per event-loop turn, while the user is still on the Bridge tab."""
+        if not bool(self.bridge.raw.get("stave_prewarm", True)):
+            return
+        steps = [self._ensure_stave_editor, self._prewarm_dock_stave, self._prewarm_roll]
+        def run(i=0):
+            if i >= len(steps) or getattr(self, "_closing", False):
+                return
+            try:
+                if self.bridge.take_player.active:                  # never compete with a take that is playing
+                    QTimer.singleShot(1500, lambda: run(i))
+                    return
+                steps[i]()
+            except Exception as exc:                                  # the click path reports the real error
+                print(f"[stave prewarm] stopped: {exc}", flush=True)
+                return
+            QTimer.singleShot(30, lambda: run(i + 1))
+        QTimer.singleShot(400, run)
+
+    def _prewarm_dock_stave(self):
+        """Add the finished Stave page to its tab without switching to it."""
+        current = self.top_tabs.currentIndex()
+        self._theme_children()
+        self._dock_widget("stave", self.stave_window, "Stave editor")
+        self.top_tabs.blockSignals(True)
+        self.top_tabs.setCurrentIndex(current)
+        self.top_tabs.blockSignals(False)
+        self._apply_menus()
+
+    def _prewarm_roll(self):
+        """Create the roll window and dock it, still without switching tabs."""
+        stave = self.stave_window
+        current = self.top_tabs.currentIndex()
+        stave.ensure_roll()
+        self._dock_widget("roll", stave.roll_window, "Piano roll")
+        self.top_tabs.blockSignals(True)
+        self.top_tabs.setCurrentIndex(current)
+        self.top_tabs.blockSignals(False)
+        self._apply_menus()
 
     @staticmethod
     def _same_file(a, b):
@@ -2660,6 +2799,11 @@ class BridgeWindow(QMainWindow):
             self.close()
 
     def closeEvent(self, event):
+        stave = getattr(self, "stave_window", None)
+        if stave is not None and not stave.confirm_discard(self):
+            event.ignore()
+            return
+        self._closing = True
         try:
             if getattr(self, "stave_window", None) is not None:
                 self.stave_window.flush_project()          # docked: the stave window never gets its own close event
@@ -2692,10 +2836,13 @@ def run_qt_ui(bridge, ui):
     import fluid_columns
     fluid_columns.install(application)
     application.aboutToQuit.connect(WINDOW_MEMORY.flush)
+    import cursor_theme
+    cursor_theme.install(application)
     window = BridgeWindow(bridge)
     engine_thread = threading.Thread(target=bridge.run, name="bridge-engine", daemon=True)
     engine_thread.start()
     window.show()
+    window.prewarm_editors()
     try:
         exit_code = application.exec()
     finally:

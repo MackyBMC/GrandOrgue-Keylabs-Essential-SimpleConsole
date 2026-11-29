@@ -5,6 +5,8 @@ Right: a "Properties" panel that shows the selected note(s) - pitch, start, leng
 plays - above collapsible sections holding every other option (bars, quantise, staves, setters, notation, export).
 
 CHANGELOG
+2026-11-29  Tool cursors take size / palette / on-off from the app-wide cursor settings (tool_cursors.prefs).
+2026-11-28  Tool cursors are the small drawn ones of tool_cursors.py (size and palette from the roll View menu).
 2026-10-24  View > Icons (pack, look incl. high contrast, size 20-56 px, Ctrl +/-); qtawesome is installed automatically once if missing; painted icons never blank.
 2026-10-24  Icons: four packs (Material, Phosphor, Remix, Font Awesome) x three looks (colour badges, coloured glyphs, mono), View > Icon pack / Icon look.
 2026-10-24  New: replaces the long column of option boxes on the left.
@@ -578,9 +580,14 @@ def set_tool(stave, kind):
             "erase": "Erase: click a note", "toe": "Toe mark: click a pedal note", "heel": "Heel mark: click a pedal note",
             "slice": "Slice: click a note where it should be cut", "mute": "Mute: click a note to silence / restore it"}.get(kind, "")
     stave.statusBar().showMessage(hint, 4000)
-    cursor = {"select": Qt.CursorShape.ArrowCursor, "add": Qt.CursorShape.CrossCursor, "erase": Qt.CursorShape.ForbiddenCursor,
-              "toe": Qt.CursorShape.PointingHandCursor, "heel": Qt.CursorShape.PointingHandCursor,
-              "slice": Qt.CursorShape.SplitHCursor, "mute": Qt.CursorShape.PointingHandCursor}.get(kind, Qt.CursorShape.ArrowCursor)
+    import tool_cursors
+    pref = tool_cursors.prefs()
+    if pref["enabled"]:
+        cursor = tool_cursors.make(kind, pref["size"], pref["palette"])
+    else:                                                              # drawn cursors switched off: the plain Qt shapes
+        cursor = {"select": Qt.CursorShape.ArrowCursor, "add": Qt.CursorShape.CrossCursor, "erase": Qt.CursorShape.ForbiddenCursor,
+                  "slice": Qt.CursorShape.SplitHCursor}.get(kind, Qt.CursorShape.PointingHandCursor)
+    stave.tool_cursor = cursor                                         # the roll restores it after hovering a note edge
     stave.roll.viewport().setCursor(cursor)
     for w in stave.page_widgets:
         w.setCursor(cursor)

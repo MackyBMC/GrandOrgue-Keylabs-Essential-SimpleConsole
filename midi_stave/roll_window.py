@@ -2,6 +2,12 @@
 strip, a keyboard and a velocity lane that all share two scroll bars (one horizontal, one vertical).
 
 CHANGELOG
+2026-11-29  View > Mouse cursor writes the app-wide cursor settings (shared with the main window's View > Mouse cursors...).
+2026-11-29  View: "Faded notes" opacity 10-80 % and colour (track colours / grey / choose), "Show only the quantised notes (view only)" (v2.0.9-94).
+2026-11-28  View > "Lock the key height": the key height can no longer change (key slider, Alt+Up / Down, Alt+wheel and the automatic fit on load are all frozen) until it is unticked.
+2026-11-28  View > Mouse cursor (size 16-32, colours light / dark / accent) and "Note text follows the key height".
+2026-11-28  Edit menu regrouped (clipboard, Move selection, Timing and length, mute, space) with FL-Studio-like keys: Duplicate Ctrl+B, Octave up / down Ctrl+Up / Down, Shift+arrows nudge / semitone. Keys taller / shorter moved to Alt+Up / Alt+Down; Shape MIDI timing is Ctrl+Alt+Q (it shared Ctrl+Q with Snap the starts).
+2026-11-28  The MIDI transport tool bar gets an objectName (Qt could not save the window state: "objectName not set for QToolBar").
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
 2026-11-28  Fix: key-height zoom (Ctrl+Up / Ctrl+Down, the key slider) also sets ROW in the module that draws the roll (roll_widgets); since the split the notes kept their size.
 2026-11-25  File > Open MIDI / take... (shared picker).
@@ -126,6 +132,7 @@ class RollWindow(QMainWindow):
     def install_transport(self, widget):
         from PySide6.QtWidgets import QToolBar
         bar = QToolBar("MIDI transport")
+        bar.setObjectName("rollTransport")
         bar.setMovable(False)
         bar.addWidget(widget)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, bar)
@@ -313,7 +320,15 @@ class RollWindow(QMainWindow):
         vbar.setValue(int((roll.top - centre) * M.ROW - roll.viewport().height() / 2))
         self.stave.keys.update()
 
+    key_height_locked = False
+
+    def set_key_height_locked(self, on):
+        self.key_height_locked = bool(on)
+        self.v_zoom.setEnabled(not on)
+
     def zoom_keys(self, step):
+        if self.key_height_locked:
+            return
         value = max(self.v_zoom.minimum(), min(self.v_zoom.maximum(), self.v_zoom.value() + step))
         self.v_zoom.setValue(value)                    # the slider calls _set_row
 
@@ -337,6 +352,52 @@ class RollWindow(QMainWindow):
         menu.addAction(act)
         return act
 
+    def _apply_fade(self):
+        """Faded-note opacity and colour from the saved choices (class settings shared by every note and shadow)."""
+        st = self.stave
+        try:
+            opacity = max(0.05, min(1.0, float(st.settings.value("fade_opacity", 0.4))))
+        except (TypeError, ValueError):
+            opacity = 0.4
+        text = str(st.settings.value("fade_colour", "") or "")
+        colour = QColor(text) if text and QColor(text).isValid() else None
+        self.M.NoteItem.dim_opacity = opacity
+        self.M.NoteItem.dim_colour = colour
+        st.roll.DIM_OPACITY = opacity
+
+    def _fade_menu(self, menu):
+        st = self.stave
+        self._apply_fade()
+        group = QActionGroup(self)
+        current = round(self.M.NoteItem.dim_opacity * 100)
+        level = menu.addMenu("Opacity of faded notes")
+        for pct in (10, 20, 30, 40, 50, 60, 70, 80):
+            act = QAction(f"{pct} %", self, checkable=True)
+            act.setChecked(pct == current)
+            act.triggered.connect(lambda _=False, v=pct: (st.settings.setValue("fade_opacity", v / 100.0), self._apply_fade(), st.refresh_roll(True)))
+            group.addAction(act)
+            level.addAction(act)
+        colours = menu.addMenu("Colour of faded notes")
+        group2 = QActionGroup(self)
+        saved = str(st.settings.value("fade_colour", "") or "")
+        for title, value in (("Each track's own colour", ""), ("Grey", "#8a8f98"), ("Light grey", "#c4c8cf"), ("Dark grey", "#5a5f68")):
+            act = QAction(title, self, checkable=True)
+            act.setChecked(saved == value)
+            act.triggered.connect(lambda _=False, v=value: (st.settings.setValue("fade_colour", v), self._apply_fade(), st.refresh_roll(True)))
+            group2.addAction(act)
+            colours.addAction(act)
+        pick = QAction("Choose a colour...", self)
+
+        def choose():
+            from PySide6.QtWidgets import QColorDialog
+            chosen = QColorDialog.getColor(QColor(saved) if saved else QColor("#8a8f98"), self, "Colour of faded notes")
+            if chosen.isValid():
+                st.settings.setValue("fade_colour", chosen.name())
+                self._apply_fade()
+                st.refresh_roll(True)
+        pick.triggered.connect(lambda _=False: choose())
+        colours.addAction(pick)
+
     def _build_menus(self):
         st, roll = self.stave, self.stave.roll
         a = self._menus_action
@@ -352,24 +413,24 @@ class RollWindow(QMainWindow):
         a(m, "Undo", st.undo, "Ctrl+Z")
         a(m, "Redo", st.redo, "Ctrl+Y")
         m.addSeparator()
-        a(m, "Shape MIDI timing (quantise, swing, humanise, legato)...", st.open_shape, "Ctrl+Q")
-        m.addSeparator()
         a(m, "Cut", lambda: st.copy_notes(True), "Ctrl+X")
         a(m, "Copy", st.copy_notes, "Ctrl+C")
         a(m, "Paste (at the last click / selected bar)", st.paste_notes, "Ctrl+V")
-        a(m, "Duplicate", lambda: st.duplicate_notes(st.selected_notes()), "Ctrl+D")
+        a(m, "Duplicate", lambda: st.duplicate_notes(st.selected_notes()), "Ctrl+B")
         a(m, "Delete", lambda: st.delete_notes(st.selected_notes()), "Del")
         m.addSeparator()
-        a(m, "Shift left by one snap step", lambda: st.shift_selected(-1), "Shift+Left")
-        a(m, "Shift right by one snap step", lambda: st.shift_selected(1), "Shift+Right")
-        a(m, "Transpose up", lambda: st.transpose_selected(1), "Shift+Up")
-        a(m, "Transpose down", lambda: st.transpose_selected(-1), "Shift+Down")
-        a(m, "Octave up", lambda: st.transpose_selected(12), "Ctrl+Shift+Up")
-        a(m, "Octave down", lambda: st.transpose_selected(-12), "Ctrl+Shift+Down")
-        m.addSeparator()
-        a(m, "Snap the starts to the grid", st.quantise_starts, "Ctrl+Q")
-        a(m, "Discard lengths (one snap step each)", st.discard_lengths, "Shift+D")
-        a(m, "Legato (run on to the next start)", st.legato_selected, "Ctrl+L")
+        mv = m.addMenu("Move selection")
+        a(mv, "Nudge left by one snap step", lambda: st.shift_selected(-1), "Shift+Left")
+        a(mv, "Nudge right by one snap step", lambda: st.shift_selected(1), "Shift+Right")
+        a(mv, "Semitone up", lambda: st.transpose_selected(1), "Shift+Up")
+        a(mv, "Semitone down", lambda: st.transpose_selected(-1), "Shift+Down")
+        a(mv, "Octave up", lambda: st.transpose_selected(12), "Ctrl+Up")
+        a(mv, "Octave down", lambda: st.transpose_selected(-12), "Ctrl+Down")
+        tm = m.addMenu("Timing and length")
+        a(tm, "Shape MIDI timing (quantise, swing, humanise, legato)...", st.open_shape, "Ctrl+Alt+Q")
+        a(tm, "Snap the starts to the grid", st.quantise_starts, "Ctrl+Q")
+        a(tm, "Discard lengths (one snap step each)", st.discard_lengths, "Shift+D")
+        a(tm, "Legato (run on to the next start)", st.legato_selected, "Ctrl+L")
         a(m, "Mute selected", lambda: st.set_mute(st.selected_notes(), True), "Alt+M")
         a(m, "Unmute selected", lambda: st.set_mute(st.selected_notes(), False), "Shift+Alt+M")
         m.addSeparator()
@@ -384,8 +445,26 @@ class RollWindow(QMainWindow):
         a(m, "Everything from here on", lambda: st.select_all_notes("after"))
         m = self.menuBar().addMenu("&View")
         a(m, "Note names on the notes", lambda on: (setattr(self.M.NoteItem, "show_labels", on), roll.viewport().update()), checkable=True, checked=True)
+        a(m, "Note text follows the key height (off: fixed size)", lambda on: (setattr(self.M.NoteItem, "flow_text", on), roll.viewport().update()), checkable=True, checked=False)
+        cur = m.addMenu("Mouse cursor")
+        import tool_cursors
+        pref = tool_cursors.prefs()
+        a(cur, "Use the drawn cursors", lambda on: (tool_cursors.set_pref("enabled", bool(on)), self.set_tool(st.tool)), checkable=True, checked=pref["enabled"])
+        for title, key, values in (("Size", "size", tool_cursors.SIZES), ("Colours", "palette", tuple(tool_cursors.PALETTES))):
+            sub = cur.addMenu(title)
+            group = QActionGroup(self)
+            for value in values:
+                act = QAction(str(value), self, checkable=True)
+                act.setChecked(pref[key] == value)
+                act.triggered.connect(lambda _=False, k=key, v=value: (tool_cursors.set_pref(k, v), self.set_tool(st.tool)))
+                group.addAction(act)
+                sub.addAction(act)
+        a(m, "Lock the key height", self.set_key_height_locked, checkable=True, checked=False)
         a(m, "Show the score's quantised notes as shadows", lambda on: (setattr(roll, "show_ghosts", on), st.refresh_roll(True)), checkable=True, checked=True)
         a(m, "Colour notes by track", lambda on: (setattr(roll, "colour_by_track", on), st.refresh_roll(True)), checkable=True, checked=True)
+        fade = m.addMenu("Faded notes")
+        self._fade_menu(fade)
+        a(m, "Show only the quantised notes (view only)", lambda on: (setattr(roll, "only_quantised", on), st.refresh_roll(True)), checkable=True, checked=False)
         a(m, "Fade the notes of the other tracks", lambda on: (setattr(roll, "dim_inactive", on), st.refresh_roll(True)), checkable=True, checked=True)
         a(m, "Highlight the notes of the key", lambda on: (setattr(roll, "highlight_scale", on), st.refresh_roll(True)), checkable=True)
         a(m, "Invert the row shading", lambda on: (setattr(roll, "invert_grid", on), st.refresh_roll(True)), checkable=True)
@@ -405,8 +484,8 @@ class RollWindow(QMainWindow):
         m = self.menuBar().addMenu("&Zoom")
         a(m, "Time in", lambda: self.h_zoom.setValue(int(self.h_zoom.value() * 1.3)), "Ctrl+=")
         a(m, "Time out", lambda: self.h_zoom.setValue(int(self.h_zoom.value() / 1.3)), "Ctrl+-")
-        a(m, "Keys taller", lambda: self.zoom_keys(2), "Ctrl+Up")
-        a(m, "Keys shorter", lambda: self.zoom_keys(-2), "Ctrl+Down")
+        a(m, "Keys taller", lambda: self.zoom_keys(2), "Alt+Up")
+        a(m, "Keys shorter", lambda: self.zoom_keys(-2), "Alt+Down")
         a(m, "Fit the whole piece", self.fit_all, "Ctrl+0")
         a(m, "Zoom to the selection", self.fit_selection, "Ctrl+Shift+0")
         self.layout_menu = self.menuBar().addMenu("&Layout")
@@ -449,6 +528,8 @@ class RollWindow(QMainWindow):
             self._fit_pending = True
             return
         self._fit_pending = False
+        if self.key_height_locked:
+            return
         lo, hi = min(n.pitch for n in st.notes), max(n.pitch for n in st.notes)
         row = max(self.v_zoom.minimum(), min(self.v_zoom.maximum(), int(height / (hi - lo + 6))))
         if row != self.M.ROW:

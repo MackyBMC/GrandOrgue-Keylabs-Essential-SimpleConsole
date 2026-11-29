@@ -6,6 +6,7 @@ nearest middle C. Layout is the traditional one: bars separated by |, beats by :
 a held note continues with a dash; a rest is blank. One line per voice, bars aligned.
 
 CHANGELOG
+2026-11-29  plain(): the syllable as plain text (octave marks as small digits) for the sol-fa stave inside the engraved score (v2.0.9-90).
 2026-10-24  New.
 """
 import html
@@ -34,6 +35,20 @@ def syllable(pitch, doh_pc, ref):
     elif octave < 0:
         mark = f"<sub>{-octave}</sub>"
     return html.escape(name) + mark
+
+
+_SUP, _SUB = "\u00b9\u00b2\u00b3\u2074\u2075", "\u2081\u2082\u2083\u2084\u2085"
+
+
+def plain(pitch, doh_pc, ref):
+    """syllable() as plain text: d, r\u00b9 (octave up), s\u2081 (octave down)."""
+    octave = (pitch - ref) // 12
+    name = SYL[(pitch - doh_pc) % 12]
+    if octave > 0:
+        return name + _SUP[min(octave, 5) - 1]
+    if octave < 0:
+        return name + _SUB[min(-octave, 5) - 1]
+    return name
 
 
 def _voice_line(notes, bar_starts, bar_beats, doh_pc, ref, transpose):

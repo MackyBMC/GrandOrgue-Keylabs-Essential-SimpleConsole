@@ -1,6 +1,7 @@
 """Configuration and file-backed setter persistence.
 
 CHANGELOG
+2026-11-28  Faster setter loading: the YAML loader classes are built once (not per file) and use libyaml when installed (falls back to the pure-Python loader on any parser error); load_combinations keeps each parsed setter file until its modification time or size changes.
 2026-11-20  write_combination_file(); load_combinations also rebuilds setter files the old bridge saved with integer keys / octal-misread ids (setter_format.repair_folder_format), silently, folder backed up first.
 2026-11-20  load_combinations repairs the setter folder silently (setter_names.repair_folder: ASCII-safe names of at most 32 characters, folder backed up, original names kept in Settings/<organ>.names.yaml) and gives every step "file_names" (display names by language) and "aliases".
 2026-11-20  Setter (combination) files are read with decimal integers: PyYAML's YAML 1.1 octal rule turned ids such as 011 / 013 / 015 into 9 / 11 / 13
@@ -130,31 +131,67 @@ def write_combination_file(path, data, folder=None):
     _write(path, data, folder)
 
 
+_LOADERS = {}   # built once: (kind, use_c) -> yaml Loader subclass (the old code rebuilt the class on every file)
+
+
+def _loader(kind, use_c):
+    """SafeLoader for setter files ("decimal": 011 is eleven) or GrandOrgue MIDI settings ("text": 047 stays text), C-based when libyaml is there."""
+    import yaml
+    key = (kind, use_c)
+    loader = _LOADERS.get(key)
+    if loader is None:
+        base = yaml.CSafeLoader if use_c else yaml.SafeLoader
+
+        class _Loader(base):  # type: ignore[valid-type, misc]
+            pass
+
+        _Loader.yaml_implicit_resolvers = {k: [(t, r) for t, r in v if t != "tag:yaml.org,2002:int"]
+                                           for k, v in base.yaml_implicit_resolvers.items()}
+        if kind == "decimal":
+            _Loader.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^[-+]?[0-9]+$"), list("-+0123456789"))
+            _Loader.add_constructor("tag:yaml.org,2002:int", lambda loader, node: int(loader.construct_scalar(node), 10))
+        else:
+            _Loader.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^[-+]?(0|[1-9][0-9]*)$"), list("-+0123456789"))
+        _LOADERS[key] = loader = _Loader
+    return loader
+
+
+def _load_text(stream, kind):
+    """Parse with libyaml (about 10x faster) when present; on any parser error read the same text again with the pure-Python loader so errors and edge cases stay as before."""
+    import yaml
+    text = stream.read() if hasattr(stream, "read") else stream
+    if getattr(yaml, "CSafeLoader", None) is not None:
+        try:
+            return yaml.load(text, Loader=_loader(kind, True))
+        except yaml.YAMLError:
+            pass
+    return yaml.load(text, Loader=_loader(kind, False))
+
+
 def read_combination_yaml(stream):
     """yaml.safe_load for GrandOrgue setter files: 011 is eleven (YAML 1.2), not octal nine (PyYAML's YAML 1.1)."""
-    import yaml
-
-    class _Decimal(yaml.SafeLoader):
-        pass
-
-    _Decimal.yaml_implicit_resolvers = {k: [(t, r) for t, r in v if t != "tag:yaml.org,2002:int"]
-                                        for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()}
-    _Decimal.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^[-+]?[0-9]+$"), list("-+0123456789"))
-    _Decimal.add_constructor("tag:yaml.org,2002:int", lambda loader, node: int(loader.construct_scalar(node), 10))
-    return yaml.load(stream, Loader=_Decimal)
+    return _load_text(stream, "decimal")
 
 
 def read_go_yaml(stream):
     """yaml.safe_load for GrandOrgue MIDI settings: a number with a leading zero (path: 047) stays text, never octal 39."""
-    import yaml
+    return _load_text(stream, "text")
 
-    class _Text(yaml.SafeLoader):
-        pass
 
-    _Text.yaml_implicit_resolvers = {k: [(t, r) for t, r in v if t != "tag:yaml.org,2002:int"]
-                                     for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()}
-    _Text.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^[-+]?(0|[1-9][0-9]*)$"), list("-+0123456789"))
-    return yaml.load(stream, Loader=_Text)
+_FILE_CACHE = {}   # path -> ((mtime_ns, size), parsed setter file); parsed data is only read, never changed, by load_combinations
+
+
+def _read_combination_file(path):
+    """read_combination_yaml for a path, parsed again only when the file changed (the bridge, the stave editor and every reload used to re-parse all setter files)."""
+    stat = os.stat(path)
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    hit = _FILE_CACHE.get(path)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    with open(path, encoding="utf-8") as combination_file:
+        data = read_combination_yaml(combination_file) or {}
+    _FILE_CACHE[path] = (stamp, data)
+    return data
 
 
 def load_combinations(config_path, raw):
@@ -181,8 +218,7 @@ def load_combinations(config_path, raw):
             continue
         path = os.path.join(folder, filename)
         try:
-            with open(path, encoding="utf-8") as combination_file:
-                data = read_combination_yaml(combination_file) or {}
+            data = _read_combination_file(path)
         except (OSError, yaml.YAMLError):
             continue
         info = data.get("info") or {}

@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### New
+- Note ranges (stave splits, pedal range, Shape MIDI timing from / to, custom layout ranges) show a number and its letter, e.g. "48 (C3)", and accept either when typed: 48, c3, F#4, db2.
+- View > Mouse cursors...: drawn cursors for the whole app (pointer, resize in every direction, move, grab / dragging, cross, not allowed) with a choice of size (16-32 px), colours and an on / off switch; the Stave Station and Piano Roll tools use the same settings.
+- Piano roll View > Faded notes: opacity 10-80 % and one colour for every faded note (track colours, grey, or your own); View > Show only the quantised notes (view only).
+- Sol-fa entry: doh defaults to the file's own key (MIDI key signature, else the key found for the score) and the sol-fa staves print the doh chosen in the entry window.
+- Sol-fa entry: the typed voices now print on the layout's sol-fa staves (not on the organ staves), and Doh starts from the detected key.
+- Sol-fa entry (Stave Station panel button): type tonic sol-fa voices S A T B bar by bar (d' up, s, down, 4 / 8 / 3 / 6 / 12 lengths, 4. dotted, z rest, - hold) under a picture of the notes already in the score, hear each note as you type it, then apply them as notes on new tracks.
+- Tonic sol-fa as a stave type in custom layouts: a sol-fa line (doh from the key, octave marks as small digits) printed in the score above or between staves, aligned with the organ / piano staves. Preset "Tonic sol-fa SATB + Organ".
+- Custom layouts draw their own groups (brace / bracket / line / none over any run of staves) in the score.
+- Custom stave layouts: build and save your own sets of staves (e.g. SATB + Organ with 1-3 manuals, voices + accompaniment) from the Stave Station Layout list > Edit custom layouts...; the layout is kept in the .ss project.
+- Quitting with unsaved Stave Station / Piano Roll changes asks to Save project, Export MIDI, Discard or Cancel. File > Save project writes the .ss immediately.
+- Piano roll View > Lock the key height: freezes the key slider, Alt+Up / Down, Alt+wheel and the automatic fit.
+- Window > Tile Bridge / Stave / Roll as windows (Ctrl+Alt+T): the three tabs become dock windows that float, split into quadrants and nest, with slim title bars and 3 px separators. Off puts them back as tabs.
+- Small drawn mouse cursors for the stave / piano roll tools; choose size (16-32) and colours (light / dark / accent) under the roll View > Mouse cursor. Note names keep a fixed text size unless "Note text follows the key height" is on.
+- Piano roll Edit menu regrouped with FL-Studio-like keys: Duplicate Ctrl+B, octave Ctrl+Up / Down, Shift+arrows nudge / semitone. Key-height zoom is now Alt+Up / Down.
+- Playback no longer stutters while the Stave Station / Piano Roll are open: edits made during playback are held and applied (quantise, engrave, roll refresh, autosave) when it stops or pauses.
+- Stave Station and Piano Roll are built in the background right after the window opens (config key `stave_prewarm`, default on), so switching to their tabs no longer waits for the build.
 - One "Open MIDI / take" picker (recordings first, Browse... for others) in the main window, Stave Station and Piano Roll; the Stave Station's takes list now reads the bridge's MIDI folder, so recordings appear there.
 - Stave Station picks the default layout from the notes: one clef -> solo, both -> grand staff, pedal-range voice -> organ + pedal, four voices -> choir, more -> one stave per track.
 - Tracks: Organ column always shows manual + registration; Instrument defaults to the registration / setter name; right-click Instrument or Organ for choices.
@@ -12,6 +28,10 @@
 - KeyLab Record key LED (id 95) lights while recording or counting in.
 
 ### Fixed
+- Mouse cursors: the drawn arrow is now used in every window, dialog and menu (not only the roll and the cursor dialog); resize / hand cursors set later by Qt are converted too.
+- Open MIDI / take: Browse... starts in the folder you last opened a file from again (main window, Stave Station and Piano Roll).
+- Faster start: setter files are parsed once with libyaml (when installed) and kept until they change, and the setter-folder damage scan is skipped while the folder is unchanged; the Stave Station opens quicker.
+- Stave Station: the engraving process is started and warmed up in the background when the editor is built, so the first score appears sooner (first engrave 0.45 s -> 0.1 s in the test).
 - Piano roll: key-height zoom (Ctrl+Up / Ctrl+Down) changes the note height again (regression of the module split).
 - Internal: module-split patch labels in source comments follow the v2.0.9 numbering.
 - Internal: gui/ package docstring cleaned up (comment only).

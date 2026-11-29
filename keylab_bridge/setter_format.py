@@ -7,6 +7,7 @@ ended in setter files GrandOrgue could not use. This module is the one place tha
 repairs the damaged ones by label: a label ("P  Subbaß 16'") has one id per manual and category in an intact file.
 
 CHANGELOG
+2026-11-28  repair_folder_format skips the full damage scan while the folder's files (names, modification times, sizes) are the same as when the last scan found nothing to repair; a folder with damage is scanned every time as before.
 2026-11-21  The organ's names come from the organ map (set_organ_labels); the profile / ODF reading moved to organ_map.py.
 2026-11-21  Entry names: the organ's real names (scanner stand-ins like Coupler001 ignored) or the majority of intact files decide the name of an id; docs/FRIESACH_NAMING.md.
 2026-11-20  New: write_combination_file() (zero-padded text keys, plain scalars, "---", ordered like GrandOrgue's own files, steps completed from the
@@ -297,14 +298,36 @@ def damaged_files(folder, dictionary=None):
     return found
 
 
+_CLEAN = {}   # folder -> fingerprint at which the damage scan found nothing to repair
+
+
+def _fingerprint(folder):
+    """(name, mtime, size) of every setter file: cheap to read, changes when any file is added, removed or saved."""
+    found = []
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if entry.name.lower().endswith((".yaml", ".yml")):
+                try:
+                    stat = entry.stat()
+                except OSError:
+                    continue
+                found.append((entry.name, stat.st_mtime_ns, stat.st_size))
+    return tuple(sorted(found))
+
+
 def repair_folder_format(folder, log=None):
     """Rebuild damaged setter files by label. Silent and idempotent. Returns {"repaired": [names], "backup": path}."""
     result = {"repaired": [], "backup": ""}
     if not os.path.isdir(folder):
         return result
+    key = os.path.abspath(folder)
+    stamp = _fingerprint(folder)
+    if _CLEAN.get(key) == stamp:                        # nothing changed since the last scan found the folder clean
+        return result
     dictionary = label_dictionary(folder)
     damaged = damaged_files(folder, dictionary)
     if not damaged:
+        _CLEAN[key] = stamp
         return result
     log = log or (lambda text: None)
     if not dictionary["ids"]:

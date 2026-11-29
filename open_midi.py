@@ -1,12 +1,15 @@
 """One "Open MIDI / take" picker for the main window, the Stave Station and the Piano Roll.
 
 CHANGELOG
+2026-11-29  Fix: the picker remembers the last folder a file was opened from (lastdir "midi"), Browse... starts there, in every place that opens MIDI (main window, Stave Station, Piano Roll) (v2.0.9-97).
 2026-11-25  New: recordings and MIDI files of the takes folder, newest first (double-click opens), plus Browse... for any other file.
 """
 from __future__ import annotations
 
 import os
 import time
+
+import lastdir
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
@@ -47,7 +50,7 @@ def pick_midi(parent: QWidget | None, folder: str, browse_filter: str = "MIDI fi
             dialog.accept()
 
     def browse():
-        path, _ = QFileDialog.getOpenFileName(dialog, title, folder or "", browse_filter)
+        path, _ = QFileDialog.getOpenFileName(dialog, title, lastdir.get("midi", folder or ""), browse_filter)
         if path:
             chosen["path"] = path
             dialog.accept()
@@ -66,4 +69,6 @@ def pick_midi(parent: QWidget | None, folder: str, browse_filter: str = "MIDI fi
     if box.count():
         box.setCurrentRow(0)
     dialog.exec()
+    if chosen["path"]:
+        lastdir.put("midi", chosen["path"])                  # whichever way it was chosen: the next Browse... starts in this folder
     return chosen["path"]

@@ -1,5 +1,15 @@
 """
 CHANGELOG
+2026-11-29  Stave split / pedal ranges are note spin boxes showing "60 (C4)" and accepting numbers or note names (pitch_spin.py, v2.0.9-96).
+2026-11-29  refresh_roll also builds the shadows while the roll shows only the quantised notes (v2.0.9-94).
+2026-11-29  params()["adv"]["solfa_doh"]: the doh chosen in the Sol-fa entry reaches the engraver (v2.0.9-93).
+2026-11-29  open_solfa_entry(): the Sol-fa entry grid (solfa_entry.py) - type S A T B in tonic sol-fa under the notes already in the score, hear them as you type, apply them as notes (v2.0.9-91).
+2026-11-28  Custom stave layouts (v2.0.9-88): the Layout list also holds your own layouts (layouts.py, edited in layout_editor.py via "Edit custom layouts..."); kind() names the chosen one, organ_params() carries its data to the engraver, the .ss stores it.
+2026-11-28  Unsaved changes: any edit (notes, tracks, channels, settings) sets `unsaved`; opening a file, Save project / Save project as, or Save edited MIDI clears it. confirm_discard() asks Save project / Export MIDI / Discard / Cancel before the app (or the standalone window) closes.
+2026-11-28  Duplicate shortcut is Ctrl+B (hints updated).
+2026-11-28  Play state: while a take or preview plays (and is not paused) edits are held, not applied. changed() (quantise / engrave / autosave) and refresh_roll() are deferred and run once when playback stops or pauses, so the playhead is not starved; the MIDI transport tool bar gets an objectName.
+2026-11-28  ensure_roll(): creates the roll window without docking or showing it (show_roll uses it), so the main window can build it in the background.
+2026-11-28  prewarm_engraver(): starts the engraving process and its warm-up job in the background (called by the main window at start-up) so the first engrave is not slowed by the process start and the imports.
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
 2026-11-28  refresh_roll passes each quantised note's track and channel with its shadow so the roll can fade the shadows of inactive tracks.
 2026-11-27  Modularisation (v2.0.9-69): BarLine, ScorePage, NoteItem, PianoKeys, VelocityLane, RollView (+ ROW), SolfaDialog, LyricsDialog, StopPicker, _Ticked, VoiceRegDialog, SetterPicker moved verbatim to score_widgets.py / roll_widgets.py / stave_dialogs.py and re-imported here (roll_window.py still reads them as midi_stave.<Name>); Stave stays.
@@ -106,6 +116,8 @@ import project
 import sessionmeta
 import chrome
 import polish
+import layouts
+from pitch_spin import NoteSpinBox
 import solfa
 from score_widgets import BarLine, ScorePage
 from roll_widgets import ROW, NoteItem, PianoKeys, RollView, VelocityLane
@@ -157,6 +169,10 @@ class Stave(QMainWindow):
     result_ready = Signal(int, object)
     hwStep = Signal(int)
     tempoChanged = Signal(int)
+    unsaved = False                # edits since the file was opened or last saved / exported (the .ss autosave does not clear it)
+    _held_change = None            # edits made during playback, applied when it stops (see playing())
+    _held_roll = False
+    _was_playing = False
 
     def __init__(self):
         super().__init__()
@@ -194,6 +210,7 @@ class Stave(QMainWindow):
         if state:
             self.splitter.restoreState(state)
             self.body.restoreState(self.settings.value("body", self.body.saveState()))
+        QTimer.singleShot(0, self.prewarm_engraver)          # start the engraving process while the window is being shown
 
     def set_tempo_controller(self, controller):
         if self.tempo_controller is not controller:
@@ -330,16 +347,18 @@ class Stave(QMainWindow):
                                    "Choir SATB", "One stave per channel",
                                    "Orchestral: one stave per MIDI track / channel",
                                    "Organ (2 manuals + bass-note pedal)", "Organ (choose manuals + pedal)"])
-        self.split = QSpinBox()
+        self.custom_layouts = layouts.load(self.settings)
+        self._last_layout = 0
+        self.split = NoteSpinBox()
         self.split.setRange(24, 100)
         self.split.setValue(60)
-        self.split2 = QSpinBox()
+        self.split2 = NoteSpinBox()
         self.split2.setRange(24, 100)
         self.split2.setValue(53)
-        self.split3 = QSpinBox()
+        self.split3 = NoteSpinBox()
         self.split3.setRange(24, 100)
         self.split3.setValue(67)
-        self.pedal = QSpinBox()
+        self.pedal = NoteSpinBox()
         self.pedal.setRange(24, 80)
         self.pedal.setValue(48)
         self.stave_names = QLineEdit()
@@ -583,7 +602,7 @@ class Stave(QMainWindow):
         el.addRow(self.play_quantised)
         el.addRow(QLabel("Click a note to select (Shift = several), drag to move in time / pitch.\n"
                          "Up / Down = pitch (Shift = octave), Left / Right = nudge (Ctrl = 10 ms),\n"
-                         "Del = delete, Ctrl+D = duplicate, double-click empty space = add a note,\n"
+                         "Del = delete, Ctrl+B = duplicate, double-click empty space = add a note,\n"
                          "right-click a note = length / velocity / delete, Ctrl+Z / Ctrl+Y = undo / redo."))
         self.step_mode = QCheckBox("Step mode: KeyLab >> / << (or Enter) plays the next / previous chord of the selection")
         el.addRow(self.step_mode)
@@ -616,7 +635,7 @@ class Stave(QMainWindow):
             btn.clicked.connect(handler)
             hear.addWidget(btn)
         o.addLayout(hear)
-        for text, handler in (("Words (lyrics)...", self.open_lyrics), ("Tonic sol-fa...", self.open_solfa), ("Export PDF...", self.export_pdf), ("Export MusicXML...", self.export_xml),
+        for text, handler in (("Words (lyrics)...", self.open_lyrics), ("Tonic sol-fa...", self.open_solfa), ("Sol-fa entry...", self.open_solfa_entry), ("Export PDF...", self.export_pdf), ("Export MusicXML...", self.export_xml),
                               ("Export straightened MIDI...", self.export_midi)):
             btn = QPushButton(text)
             btn.clicked.connect(handler)
@@ -631,6 +650,8 @@ class Stave(QMainWindow):
         self.transpose.valueChanged.connect(self.transpose_edited)
         self.to_key.currentIndexChanged.connect(self.apply_target_key)
         self.layout_kind.currentIndexChanged.connect(self.update_name_hint)
+        self._fill_layout_combo()
+        self.layout_kind.activated.connect(self._layout_activated)
         self.stave_names.textChanged.connect(lambda *_: self.changed(delay=700))
 
         self.src_key = None
@@ -742,14 +763,87 @@ class Stave(QMainWindow):
             name = names[i] if 0 <= i < len(names) and names[i] else slot
         return (name[:1] if slot == "Pedal" else name[:2]) if short else name
 
+    EDIT_ITEM = "Edit custom layouts..."
+
+    def _fill_layout_combo(self, select=None):
+        """Built-in kinds, then your custom layouts, then the editor entry. `select` = a custom layout name to show."""
+        box = self.layout_kind
+        box.blockSignals(True)
+        while box.count() > len(KINDS):
+            box.removeItem(box.count() - 1)
+        for lay in self.custom_layouts:
+            box.addItem("Custom: " + lay["name"])
+        box.addItem(self.EDIT_ITEM)
+        if select is not None:
+            names = [x["name"] for x in self.custom_layouts]
+            if select in names:
+                box.setCurrentIndex(len(KINDS) + names.index(select))
+        box.blockSignals(False)
+        self._last_layout = min(box.currentIndex(), box.count() - 2)
+
+    def kind(self):
+        """The chosen layout: a built-in kind name, or 'custom:<name>'."""
+        i = self.layout_kind.currentIndex()
+        if i < len(KINDS):
+            return KINDS[i]
+        j = i - len(KINDS)
+        return "custom:" + self.custom_layouts[j]["name"] if j < len(self.custom_layouts) else KINDS[0]
+
+    def current_custom(self):
+        j = self.layout_kind.currentIndex() - len(KINDS)
+        return self.custom_layouts[j] if 0 <= j < len(self.custom_layouts) else None
+
+    def _layout_activated(self, index):
+        if index != self.layout_kind.count() - 1:
+            self._last_layout = index
+            return
+        from layout_editor import LayoutEditor
+        dialog = LayoutEditor(self, self.custom_layouts)
+        chosen = self.current_custom()
+        name = chosen["name"] if chosen else None
+        if dialog.exec():
+            self.custom_layouts = dialog.result_layouts()
+            layouts.save(self.settings, self.custom_layouts)
+            self._fill_layout_combo(select=name)
+            if self.layout_kind.currentIndex() >= self.layout_kind.count() - 1 or (name and self.current_custom() is None):
+                self.layout_kind.blockSignals(True)
+                self.layout_kind.setCurrentIndex(min(self._last_layout, len(KINDS) - 1))
+                self.layout_kind.blockSignals(False)
+        else:
+            self.layout_kind.blockSignals(True)
+            self.layout_kind.setCurrentIndex(self._last_layout)
+            self.layout_kind.blockSignals(False)
+        self.update_name_hint()
+        self.changed()
+
+    def _restore_layout(self, st):
+        """Project restore: pick the saved layout by name (a custom layout missing here is added from the project)."""
+        want = str(st.get("layout") or "")
+        self.layout_kind.blockSignals(True)
+        try:
+            if want in KINDS:
+                self.layout_kind.setCurrentIndex(KINDS.index(want))
+            elif want.startswith("custom:"):
+                name = want[7:]
+                if name not in [x["name"] for x in self.custom_layouts]:
+                    lay = layouts.normalise(st.get("layout_def"))
+                    if lay:
+                        self.custom_layouts.append(dict(lay, name=name))
+                self._fill_layout_combo(select=name)
+            elif self.layout_kind.currentIndex() >= self.layout_kind.count() - 1:
+                self.layout_kind.setCurrentIndex(0)
+        finally:
+            self.layout_kind.blockSignals(False)
+
     def organ_params(self):
         choice = self.organ_names_set.currentText()
         pedal_name = core.NAME_SETS.get(choice, (None, "Pedal"))[1]
         return {"manuals": self.organ_manuals.value(), "names": [x.strip() for x in self.organ_names.text().split(",")],
-                "pedal_name": pedal_name, "pedal": ("range", "bass", "off")[self.organ_pedal.currentIndex()]}
+                "pedal_name": pedal_name, "pedal": ("range", "bass", "off")[self.organ_pedal.currentIndex()],
+                "custom": self.current_custom()}
 
     def update_name_hint(self, *_):
-        kind = KINDS[self.layout_kind.currentIndex()]
+        kind = self.kind()
         if hasattr(self, "organ_box"):
             self.organ_box.setVisible(kind in ("organbass", "organx"))
             self.organ_manuals.setEnabled(kind == "organx")
@@ -867,24 +961,40 @@ class Stave(QMainWindow):
         """Dock the app-wide MIDI transport bar on top of this window (main app only; standalone has none)."""
         from PySide6.QtWidgets import QToolBar
         bar = QToolBar("MIDI transport")
+        bar.setObjectName("staveTransport")
         bar.setMovable(False)
         bar.addWidget(widget)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, bar)
 
-    def show_roll(self, *_):
-        if self.roll_window is None:
+    def ensure_roll(self):
+        """Create the roll window once (no docking, no show)."""
+        roll = self.roll_window
+        if roll is None:
             import roll_window
-            self.roll_window = roll_window.RollWindow(self)
+            roll = self.roll_window = roll_window.RollWindow(self)
             if getattr(self, "transport_factory", None):
-                self.roll_window.install_transport(self.transport_factory())
+                roll.install_transport(self.transport_factory())
             self.refresh_roll()
-            QTimer.singleShot(50, self.roll_window.center_on_notes)
+            QTimer.singleShot(50, roll.center_on_notes)
+        return roll
+
+    def show_roll(self, *_):
+        roll = self.ensure_roll()
         if getattr(self, "roll_host", None):                 # the bridge window docks it
-            self.roll_host(self.roll_window)
+            self.roll_host(roll)
             return
-        self.roll_window.show()
-        self.roll_window.raise_()
-        self.roll_window.activateWindow()
+        roll.show()
+        roll.raise_()
+        roll.activateWindow()
+
+    def open_solfa_entry(self):
+        """Grid to type sol-fa voices bar by bar under the notes of the score (see solfa_entry.py)."""
+        if not self.notes and not self.barmap.bar_count:
+            self.statusBar().showMessage("Open a MIDI file first.")
+            return
+        from solfa_entry import SolfaEntry
+        self._solfa_entry = SolfaEntry(self)
+        self._solfa_entry.show()
 
     def audition(self, pitch, vel=80):
         """Hear one pitch on the organ (piano keys, velocity edits)."""
@@ -1064,6 +1174,7 @@ class Stave(QMainWindow):
                 pass
         self.project_path = proj or (project.default_path(path) if path else None)
         self.notes_edited, self._project_failed = False, False
+        self.unsaved = False
         self.hl_bar = None
         self.load_lyrics()
         self.roll.set_playhead(None)
@@ -1118,6 +1229,7 @@ class Stave(QMainWindow):
             self.detect_bars()
             self._adopt_file_tempo()
             self.import_setters(path)
+        self.unsaved = False                                       # the set-up done while loading is not a change of the user's
 
     # ---- project file (.ss)
     PROJECT_TEXT = ("meter", "grid", "key", "page", "organ_names_set")                 # combo boxes stored by their text
@@ -1153,7 +1265,9 @@ class Stave(QMainWindow):
         settings = {n: self._widget_get(getattr(self, n)) for n in self.PROJECT_WIDGETS}
         settings.update({n: getattr(self, n).currentText() for n in self.PROJECT_TEXT})
         settings.update({n: getattr(self, n).currentIndex() for n in self.PROJECT_INDEX})
-        settings["layout"] = KINDS[self.layout_kind.currentIndex()]       # readable in the file; the index above is what is restored
+        settings["layout"] = self.kind()                                 # restored by name (custom layouts by name + their data)
+        if self.current_custom():
+            settings["layout_def"] = self.current_custom()
         data = {"midi": project.link_for(self.path, project_path), "settings": settings,
                 "bars": {"anchors": list(self.barmap.anchors), "beats": list(self.barmap.beats),
                          "grid": {int(b): project.grid_text(v) for b, v in self.bar_grid.items()}},
@@ -1193,6 +1307,7 @@ class Stave(QMainWindow):
                     box.blockSignals(True)
                     box.setCurrentIndex(st[name])
                     box.blockSignals(False)
+            self._restore_layout(st)
             self.organ_names.setEnabled(self.organ_names_set.currentText() == "Custom")
             self.hidden_tracks = {tuple(h) for h in (state.get("tracks") or {}).get("hidden", [])}
             self.track_map = {project.key_parse(k): v for k, v in ((state.get("tracks") or {}).get("map") or {}).items()}
@@ -1256,7 +1371,46 @@ class Stave(QMainWindow):
             path += project.EXT
         self.project_timer.stop()
         if self.save_project(path):
+            self.unsaved = False
             self.statusBar().showMessage(f"Project saved: {path}")
+
+    def save_now(self):
+        """Save project: write the .ss now (Save project as... when the file has none yet)."""
+        if not self.notes:
+            return False
+        if not self.project_path:
+            self.save_project_as()
+            return not self.unsaved
+        self.project_timer.stop()
+        ok = self.save_project()
+        if ok:
+            self.unsaved = False
+            self.statusBar().showMessage(f"Project saved: {self.project_path}")
+        return ok
+
+    def confirm_discard(self, parent=None):
+        """True when it is fine to close: nothing unsaved, or the user saved / exported / chose to discard. False = stay open."""
+        if not (self.unsaved and self.notes):
+            return True
+        box = QMessageBox(parent or self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Unsaved changes")
+        name = os.path.basename(self.path) if self.path else "this score"
+        box.setText(f"You changed {name} in the Stave Station / Piano Roll.")
+        box.setInformativeText("Save the project (.ss), export the edited MIDI, or discard the changes?")
+        save = box.addButton("Save project", QMessageBox.ButtonRole.AcceptRole)
+        export = box.addButton("Export MIDI...", QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(save)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is save:
+            return bool(self.save_now())
+        if clicked is export:
+            return bool(self.save_edited_midi())
+        return clicked is not cancel
 
     def open_project_dialog(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open project", self.settings.value("last_dir", self.takes_folder()),
@@ -1718,6 +1872,7 @@ class Stave(QMainWindow):
         self.after_edit()
 
     def push_undo(self):
+        self.unsaved = True
         self.notes_edited = True                            # the piano roll differs from the MIDI: the project keeps the notes
         self.undo_stack.append(self._snapshot())
         del self.undo_stack[:-100]
@@ -2311,7 +2466,7 @@ class Stave(QMainWindow):
             pass
         menu.addAction("Octave up", lambda: self.transpose_selected(12))
         menu.addAction("Octave down", lambda: self.transpose_selected(-12))
-        menu.addAction("Duplicate (Ctrl+D)", lambda: self.duplicate_notes(notes))
+        menu.addAction("Duplicate (Ctrl+B)", lambda: self.duplicate_notes(notes))
         menu.addAction("Delete (Del)", lambda: self.delete_notes(notes))
         menu.exec(pos)
 
@@ -2502,6 +2657,12 @@ class Stave(QMainWindow):
 
     def poll_playhead(self):
         t_file = self.pos_hook() if self.pos_hook else None
+        now_playing = self.playing()
+        if self._was_playing and not now_playing:
+            self._was_playing = False
+            self._resume_deferred()
+        elif now_playing:
+            self._was_playing = True
         self._update_timeline(t_file)
         if t_file is not None and t_file == getattr(self, "_last_poll_t", None):
             self._followed = None                                    # playhead standing still (paused): the next move follows again, from any window
@@ -2609,7 +2770,9 @@ class Stave(QMainWindow):
         mid = mido.MidiFile(type=0, ticks_per_beat=480)
         mid.tracks.append(track)
         mid.save(path)
+        self.unsaved = False
         self.statusBar().showMessage(f"Saved {path}")
+        return True
 
     def voice_colours(self):
         """(track, channel) -> a colour of its own, stable while the file's tracks stay the same."""
@@ -2624,10 +2787,13 @@ class Stave(QMainWindow):
         self._shape_dialog.raise_()
 
     def refresh_roll(self, keep_view=False):
+        if self.playing():
+            self._held_roll = True
+            return
         bar = self.roll.horizontalScrollBar()
         value = bar.value()
         ghosts = []
-        for q in (self.qnotes if self.roll.show_ghosts else []):
+        for q in (self.qnotes if (self.roll.show_ghosts or self.roll.only_quantised) else []):
             ghosts.append((self.barmap.beat_to_sec(float(q.start)), self.barmap.beat_to_sec(float(q.end)), q.pitch, q.track, q.ch))
         self.roll.populate(self.notes, self.barmap, ghosts, self.selected_bar, self.sel_notes)
         if self.roll_window is not None:
@@ -2640,7 +2806,7 @@ class Stave(QMainWindow):
             bar.setValue(value)
 
     def params(self):
-        kind = KINDS[self.layout_kind.currentIndex()]
+        kind = self.kind()
         return {
             "kind": kind, "split": self.split.value(), "split2": self.split2.value(), "split3": self.split3.value(),
             "pedal": self.pedal.value(), "organ": self.organ_params(),
@@ -2659,12 +2825,37 @@ class Stave(QMainWindow):
             "hidden": sorted(self.hidden_tracks), "hold": self.hold.value(), "signs": self.sign_params(), "lyrics": dict(getattr(self, "lyrics", {})),
             "spacing": {"spacingStaff": self.sp_staff.value(), "spacingBraceGroup": self.sp_group.value(), "spacingBracketGroup": self.sp_group.value(),
                     "spacingSystem": self.sp_system.value(), "spacingLinear": self.sp_note.value()},
-            "adv": {"max_voices": self.adv_nvoices.value(), "divisions": dict(self.divisions), "arranger": self.arranger.text(), "voices": self.adv_voices.isChecked(), "tidy_rests": self.adv_tidy.isChecked(), "multirest": self.adv_multirest_n.value() if self.adv_multirest.isChecked() else 0,
+            "adv": {"solfa_doh": getattr(self, "solfa_doh", None), "max_voices": self.adv_nvoices.value(), "divisions": dict(self.divisions), "arranger": self.arranger.text(), "voices": self.adv_voices.isChecked(), "tidy_rests": self.adv_tidy.isChecked(), "multirest": self.adv_multirest_n.value() if self.adv_multirest.isChecked() else 0,
                     "clef_switch": self.adv_clef.isChecked(), "rehearsal": self.adv_rehearsal.isChecked()},
         }
 
+    def playing(self):
+        """True while a take / preview is playing (not paused): background work waits for it to stop."""
+        try:
+            pos_hook = getattr(self, "pos_hook", None)
+            if pos_hook is None or pos_hook() is None:
+                return False
+            paused_hook = getattr(self, "paused_hook", None)
+            return not (paused_hook is not None and paused_hook())
+        except Exception:
+            return False
+
+    def _resume_deferred(self):
+        """Run the work held back during playback (one engrave / one roll refresh / one autosave)."""
+        if self._held_change:
+            self._held_change = None
+            self.changed()
+        if self._held_roll:
+            self._held_roll = False
+            self.refresh_roll(keep_view=True)
+
     def changed(self, *_, delay=250):
         if not self.notes:
+            return
+        if not self._restoring:
+            self.unsaved = True
+        if self.playing():
+            self._held_change = delay if isinstance(delay, int) else 250
             return
         self.timer.start(delay if isinstance(delay, int) else 250)
         if self.project_path and not self._restoring:
@@ -2679,6 +2870,20 @@ class Stave(QMainWindow):
             self.job_dirty = True                          # one engraving at a time; the newest request runs next
             return
         self.start_job()
+
+    def prewarm_engraver(self):
+        """Start the engraving process now and let it import music21 and engrave one note, so the first real job is quick.
+        Harmless when called again, and a failure leaves the normal path (process or thread on the first job) untouched."""
+        if self.pool is not None:
+            return
+        try:
+            import concurrent.futures, multiprocessing
+            import engrave_job
+            self.pool = concurrent.futures.ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
+            self.pool.submit(engrave_job.warm_up)
+        except Exception as exc:
+            print("Engraver warm-up skipped:", exc)
+            self.pool = None
 
     def start_job(self):
         generation = self.generation
@@ -2875,6 +3080,9 @@ class Stave(QMainWindow):
         self.statusBar().showMessage(f"Saved {path}")
 
     def closeEvent(self, event):
+        if not self.confirm_discard():
+            event.ignore()
+            return
         self.flush_project()
         if self.pool:
             self.pool.shutdown(wait=False, cancel_futures=True)

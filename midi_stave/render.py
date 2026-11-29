@@ -1,6 +1,9 @@
 """Quantised notes -> MusicXML (music21) -> pages of SVG (Verovio) -> PDF (Qt, done by the GUI).
 
 CHANGELOG
+2026-11-29  Sol-fa staves use the doh chosen in the Sol-fa entry (adv["solfa_doh"], in the pitch space of the file; the key transpose is added) instead of always the engraved key (v2.0.9-93).
+2026-11-29  Staves with style "solfa" are written as one-line staves with no notes shown: each note carries its tonic sol-fa syllable (held notes a dash), doh from the key (v2.0.9-90).
+2026-11-28  build_score: a custom layout's groups (staves.groups: brace / bracket / line / none over a stave range) replace the built-in brace / bracket rules (v2.0.9-89).
 2026-11-11  Engraving rules (Gould, "Behind Bars"): notes are split into tied pieces so no note crosses the middle of the bar
             or a beat it may not cross (4/4 half note on beat 2 -> two tied quarters; 6/8 shows its two dotted-quarter beats);
             rests follow the same boundaries (no dotted rests in simple time, none across the half bar); chromatic notes are
@@ -360,6 +363,8 @@ def build_score(qnotes, barmap, staves, key_name="auto", title="", composer="", 
             verses = lyrics.get(str(si)) or lyrics.get("all")
             if verses:
                 _attach_lyrics(element_of, verses)
+        if getattr(spec, "style", "") == "solfa":
+            _solfa_part(part, key_obj, adv.get("solfa_doh"), transpose)
         parts.append(part)
     for part in parts:
         score.insert(0, part)
@@ -384,7 +389,13 @@ def build_score(qnotes, barmap, staves, key_name="auto", title="", composer="", 
         first.measure(1).insert(0, note_)
     score.multi_rest_parts = [getattr(pt, "multi_rests", []) for pt in parts]
     organ_like = len(parts) == 3 and staves[2].name.casefold().startswith("pedal")
-    if organ_like:                                       # { Manual I / Manual II }  [ + Pedal ]
+    custom_groups = getattr(staves, "groups", None)
+    if custom_groups is not None:                        # a layout you built: its own groups, narrowest first so the outer bracket encloses them
+        for g in sorted(custom_groups, key=lambda g: g["to"] - g["from"]):
+            span = parts[g["from"]:g["to"] + 1]
+            if g["symbol"] != "none" and len(span) > 1:
+                score.insert(0, layout.StaffGroup(span, name="", symbol=g["symbol"], barTogether=True))
+    elif organ_like:                                       # { Manual I / Manual II }  [ + Pedal ]
         score.insert(0, layout.StaffGroup(parts[:2], name="", symbol="brace", barTogether=True))
         score.insert(0, layout.StaffGroup(parts, name="", symbol="bracket", barTogether=True))
     elif len(parts) > 1:
@@ -411,6 +422,47 @@ def parse_words(text):
             else:
                 out.append((part, "begin" if i == 0 else "end" if i == len(parts) - 1 else "middle"))
     return out
+
+
+def _solfa_part(part, key_obj, doh_override=None, transpose=0):
+    """Turn a built part into a tonic sol-fa line: one staff line, no clef / key / dynamics / slurs, no visible notes or stems; every
+    note carries its syllable as text (a tied continuation a dash), aligned with the other staves."""
+    from music21 import clef, dynamics as dyn, expressions, key, layout, note, pitch, spanner
+    import solfa
+    doh_pc = solfa.doh_for(key_obj.tonic.pitchClass, key_obj.mode == "minor")
+    if doh_override is not None:
+        doh_pc = (int(doh_override) + int(transpose)) % 12
+    ref = solfa._doh_near_middle(doh_pc)
+    for cls in (spanner.Spanner, dyn.Dynamic, key.KeySignature, clef.Clef):
+        for obj in list(part.recurse().getElementsByClass(cls)):
+            site = obj.activeSite
+            if site is not None:
+                site.remove(obj)
+    for el in list(part.recurse().notes):
+        top = max(p_.midi for p_ in el.pitches)
+        held = el.tie is not None and el.tie.type in ("stop", "continue")
+        text = "\u2013" if held else solfa.plain(top, doh_pc, ref)
+        for ly in list(el.lyrics):
+            el.lyrics.remove(ly)
+        if isinstance(el, note.Note):
+            el.pitch = pitch.Pitch("E4")
+            el.notehead = "none"
+        else:
+            el.pitches = [pitch.Pitch("E4")]
+            for n_ in el.notes:
+                n_.notehead = "none"
+        el.stemDirection = "noStem"
+        el.addLyric(text)
+    for rest in part.recurse().getElementsByClass(note.Rest):
+        rest.style.hideObjectOnPrint = True
+    first = part.getElementsByClass("Measure").first()
+    if first is not None:
+        first.insert(0, clef.NoClef())
+        first.insert(0, layout.StaffLayout(staffLines=1))
+        doh_name = ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")[doh_pc]
+        label = expressions.TextExpression(f"Doh = {doh_name}")
+        setattr(label, "placement", "above")
+        first.insert(0, label)
 
 
 def _attach_lyrics(element_of, verses):

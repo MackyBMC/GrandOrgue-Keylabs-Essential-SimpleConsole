@@ -5,6 +5,8 @@ falls between the two bar lines, so a bar played slowly or in a rush still comes
 only the notes around it change. A bar may have its own length (pick-up bars, 3/4 -> 4/4 changes) and its own grid.
 
 CHANGELOG
+2026-11-29  StaveSpec.style ("" = normal staff, "solfa" = a tonic sol-fa line, v2.0.9-90).
+2026-11-28  make_staves(): kind "custom:<name>" builds the staves of a custom layout carried in organ["custom"] (layouts.py).
 2026-11-17  Type MusicXML part selection, chord/note handling, and optional stave fields for Pylance.
 2026-11-11  slur_phrases: no slur starts on or runs through a chord or a note over two beats, and none covers more than 8 beats
             (held organ notes are ties; bar-long slurs over sustained chords were unreadable).
@@ -354,6 +356,7 @@ class StaveSpec:
     go_chs: tuple[int, ...] | None = None  # MIDI channels (1-16) this stave is written on (one per manual it plays); empty = keep source
     role: str = ""                # "manual:<n>" (0 = first manual) or "pedal": lets the editor suggest the GrandOrgue manual
     lead_limit: int | None = None  # pedal stave fed only by the lowest note of each chord, at or below this MIDI note
+    style: str = ""               # "" = normal staff; "solfa" = one-line stave written in tonic sol-fa syllables (layouts.py)
 
 
 NAME_SETS = {"English": (["Great", "Swell", "Choir", "Solo", "Echo"], "Pedal"),
@@ -391,6 +394,9 @@ def organ_staves(organ, split, pedal):
 
 
 def make_staves(kind, split=60, split2=53, split3=67, pedal=48, notes=None, voice_names=None, organ=None):
+    if kind.startswith("custom:"):                     # a layout you built (layouts.py); its data travels in the organ dict
+        import layouts
+        return layouts.specs_from((organ or {}).get("custom"))
     if kind == "organbass":
         return organ_staves(dict(organ or {}, manuals=2, pedal="bass"), split, pedal)
     if kind == "organx":

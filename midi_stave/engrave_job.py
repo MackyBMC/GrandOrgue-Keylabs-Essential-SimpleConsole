@@ -5,6 +5,7 @@ the bridge's own MIDI threads and the GUI (screens freeze, the controller seems 
 own GIL, so the console stays responsive while a score is engraved.
 
 CHANGELOG
+2026-11-28  warm_up() imports music21 and engraves one note (it only started Verovio before, and nothing called it); Stave.prewarm_engraver() now starts the engraving process in the background.
 2026-10-23  New: moved the engraving off the bridge's process.
 """
 import os
@@ -50,5 +51,16 @@ def run(p, notes, anchors, beats, voice_names, page_wh):
 
 
 def warm_up():
+    """Run once in the engraving process at start-up: import music21, start Verovio and engrave one note, so the first real
+    job does not pay for the process start, the imports and Verovio's first render."""
     render.init_verovio()
+    try:
+        from music21 import note, stream
+        part = stream.Part()
+        part.append(note.Note("C4", quarterLength=4.0))
+        score = stream.Score()
+        score.insert(0, part)
+        render.svg_pages(render.musicxml(score), 2100, 2970, 40)
+    except Exception:
+        pass                                       # a failed warm-up only means the first job is slower
     return True

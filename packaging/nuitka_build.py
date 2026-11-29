@@ -5,6 +5,11 @@
 
 Requires:  pip install -r requirements.txt -r requirements-build.txt     (+ a C compiler: MSVC / MinGW on Windows, gcc on Linux, Xcode tools on macOS)
 CHANGELOG
+2026-11-29  Build includes pitch_spin.
+2026-11-29  Build includes cursor_theme.
+2026-11-29  Build includes the midi_stave module solfa_entry.
+2026-11-28  Build includes the midi_stave modules layouts and layout_editor.
+2026-11-28  Build includes the new midi_stave module tool_cursors.
 2.0.0  New (replaces the 1.0 hand-run command line).
 """
 import os
@@ -29,8 +34,8 @@ args = [
     # the program imports its stave-editor modules by bare name: tell Nuitka about them
     "--include-package=keylab_bridge",
     "--include-package=gui",
-    *[f"--include-module={m}" for m in ("translations", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
-                                        "core", "render", "engrave_job", "chrome", "roll_window", "track_panel", "quant_tools", "midi_stave", "project", "sessionmeta", "score_widgets", "roll_widgets", "stave_dialogs", "stave_station", "tempo_control", "lcd_float", "transport_widget", "audio_tap")],
+    *[f"--include-module={m}" for m in ("translations", "cursor_theme", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
+                                        "core", "render", "engrave_job", "chrome", "roll_window", "track_panel", "quant_tools", "midi_stave", "project", "sessionmeta", "score_widgets", "roll_widgets", "stave_dialogs", "tool_cursors", "pitch_spin", "layouts", "layout_editor", "solfa_entry", "stave_station", "tempo_control", "lcd_float", "transport_widget", "audio_tap")],
     "--include-package=music21", "--include-package-data=music21",
     "--include-package=verovio", "--include-package-data=verovio",
     "--include-package=qtawesome", "--include-package-data=qtawesome",

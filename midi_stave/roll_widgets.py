@@ -3,6 +3,8 @@
 Split out of midi_stave.py without behaviour change (imported by bare name like core / render; midi_stave.py re-imports every name).
 
 CHANGELOG
+2026-11-29  Faded notes: opacity (NoteItem.dim_opacity / RollView.DIM_OPACITY) and an optional single colour (NoteItem.dim_colour) are settable from the roll View menu; only_quantised draws just the score's quantised notes, filled, view only (v2.0.9-94).
+2026-11-28  Hovering a note restores the active tool's cursor; note names use a fixed pixel size unless "Note text follows the key height" is on.
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
 2026-11-28  Quantised-note shadows (ghost outlines) of the tracks that are not active fade with their notes (same 0.4 transparency); populate() accepts ghosts as (start, end, pitch[, track, channel]).
 2026-11-27  Moved verbatim from midi_stave.py (modularisation, v2.0.9-69).
@@ -47,6 +49,8 @@ class NoteItem(QGraphicsRectItem):
         self.setZValue(1)
 
     show_labels = True
+    flow_text = False                              # False: note names keep one fixed size (like FL Studio); True: they grow with the key height
+    TEXT_PX = 10
     NAMES = ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
 
     def paint(self, painter, option, widget=None):
@@ -54,7 +58,7 @@ class NoteItem(QGraphicsRectItem):
         r = self.rect()
         if self.show_labels and r.width() >= 20 and ROW >= 9:
             f = painter.font()
-            f.setPixelSize(max(7, ROW - 4))
+            f.setPixelSize(max(7, ROW - 4) if self.flow_text else self.TEXT_PX)
             painter.setFont(f)
             painter.setPen(QColor(10, 14, 18))
             painter.setClipRect(r)
@@ -62,10 +66,13 @@ class NoteItem(QGraphicsRectItem):
                              f"{self.NAMES[self.note.pitch % 12]}{self.note.pitch // 12 - 1}")
 
     dim = False                                    # set for notes of tracks other than the active one
+    dim_opacity = 0.4                              # opacity of the faded notes (roll View > Faded notes)
+    dim_colour = None                              # None = keep each track's colour; else one colour (e.g. grey) for every faded note
 
     def style(self, selected, sounding):
-        self.setOpacity(0.35 if getattr(self.note, "mute", False) else (0.4 if self.dim and not selected else 1.0))
-        self.setBrush(QBrush(QColor(230, 40, 40) if sounding else self.colour))
+        faded = self.dim and not selected
+        self.setOpacity(0.35 if getattr(self.note, "mute", False) else (self.dim_opacity if faded else 1.0))
+        self.setBrush(QBrush(QColor(230, 40, 40) if sounding else (self.dim_colour if faded and self.dim_colour is not None else self.colour)))
         self.setPen(QPen(QColor(255, 255, 255), 2) if selected else QPen(Qt.PenStyle.NoPen))
         self.setZValue(3 if selected else 1)
 
@@ -235,6 +242,7 @@ class RollView(QGraphicsView):
         self.band = None                      # rubber-band selection: [origin point, QRubberBand, add-to-selection]
         self.sel_notes = set()
         self.highlight_scale, self.invert_grid, self.grid_mode, self.show_ghosts = False, False, "grid", True
+        self.only_quantised = False                                # view only: the score's quantised notes drawn filled instead of the MIDI notes
         self.cursor_sec = 0.0
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
@@ -297,7 +305,7 @@ class RollView(QGraphicsView):
         hidden = getattr(owner, "hidden_tracks", set())
         active = getattr(owner, "active_voice", None)
         palette = owner.voice_colours() if hasattr(owner, "voice_colours") else {}
-        for n in notes:
+        for n in ([] if self.only_quantised else notes):
             key = (n.track, n.ch)
             if key in hidden:                                          # tracks unticked in the Tracks list are not drawn
                 continue
@@ -315,10 +323,21 @@ class RollView(QGraphicsView):
         pen = QPen(QColor(242, 163, 58), 1)
         for ghost in ghosts:
             g_start, g_end, pitch = ghost[0], ghost[1], ghost[2]
-            r = scene.addRect(g_start * self.pps, (hi - pitch) * ROW, max(2.0, (g_end - g_start) * self.pps), ROW, pen,
-                              QBrush(Qt.BrushStyle.NoBrush))
-            r.setZValue(0.5)                       # under the notes so clicks reach the notes
-            if len(ghost) > 4 and self.dim_inactive and active is not None and (ghost[3], ghost[4]) != active and len(palette) > 1:
+            faded = len(ghost) > 4 and self.dim_inactive and active is not None and (ghost[3], ghost[4]) != active and len(palette) > 1
+            if len(ghost) > 4 and (ghost[3], ghost[4]) in hidden:
+                continue
+            ghost_pen, brush = pen, QBrush(Qt.BrushStyle.NoBrush)
+            if self.only_quantised:                # quantised notes only: filled, in the track colour (or the faded colour)
+                base = palette.get((ghost[3], ghost[4])) if len(ghost) > 4 and self.colour_by_track else None
+                fill = QColor(base) if base is not None else QColor(120, 190, 220)
+                if faded and NoteItem.dim_colour is not None:
+                    fill = QColor(NoteItem.dim_colour)
+                brush, ghost_pen = QBrush(fill), QPen(Qt.PenStyle.NoPen)
+            elif faded and NoteItem.dim_colour is not None:
+                ghost_pen = QPen(QColor(NoteItem.dim_colour), 1)
+            r = scene.addRect(g_start * self.pps, (hi - pitch) * ROW, max(2.0, (g_end - g_start) * self.pps), ROW, ghost_pen, brush)
+            r.setZValue(0.5 if not self.only_quantised else 1)     # under the notes so clicks reach the notes
+            if faded:
                 r.setOpacity(self.DIM_OPACITY)     # the shadow of a faded track fades with its notes (same transparency)
         for i, t in enumerate(barmap.anchors):
             item = BarLine(i, t * self.pps, height, self)
@@ -492,7 +511,7 @@ class RollView(QGraphicsView):
             item = self.itemAt(event.pos())
             self.hoverInfo.emit(self.window_ref.describe_at(self.mapToScene(event.pos()), item.note if isinstance(item, NoteItem) else None))
             self.viewport().setCursor(Qt.CursorShape.SizeHorCursor if isinstance(item, NoteItem)
-                                      and self._edge(item, self.mapToScene(event.pos())) else Qt.CursorShape.ArrowCursor)
+                                      and self._edge(item, self.mapToScene(event.pos())) else getattr(getattr(self, "window_ref", None), "tool_cursor", Qt.CursorShape.ArrowCursor))
         if self.drag is not None:
             origin, note, _moved = self.drag
             pos = self.mapToScene(event.pos())
