@@ -29,6 +29,7 @@
 
 ### Fixed
 - Mouse cursors: the drawn arrow is now used in every window, dialog and menu (not only the roll and the cursor dialog); resize / hand cursors set later by Qt are converted too.
+- Piano roll: clicking a track centres the roll on its notes, and clicking a note sounds it (like the velocity lane); both are View toggles, on by default.
 - Open MIDI / take: Browse... starts in the folder you last opened a file from again (main window, Stave Station and Piano Roll).
 - Faster start: setter files are parsed once with libyaml (when installed) and kept until they change, and the setter-folder damage scan is skipped while the folder is unchanged; the Stave Station opens quicker.
 - Stave Station: the engraving process is started and warmed up in the background when the editor is built, so the first score appears sooner (first engrave 0.45 s -> 0.1 s in the test).

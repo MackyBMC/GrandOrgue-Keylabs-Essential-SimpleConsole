@@ -2,6 +2,7 @@
 strip, a keyboard and a velocity lane that all share two scroll bars (one horizontal, one vertical).
 
 CHANGELOG
+2026-11-29  View: "Hear notes when clicked" (roll notes and the velocity lane), "Centre on a track when it is selected" + centre_on_voice() (v2.0.9-99).
 2026-11-29  View > Mouse cursor writes the app-wide cursor settings (shared with the main window's View > Mouse cursors...).
 2026-11-29  View: "Faded notes" opacity 10-80 % and colour (track colours / grey / choose), "Show only the quantised notes (view only)" (v2.0.9-94).
 2026-11-28  View > "Lock the key height": the key height can no longer change (key slider, Alt+Up / Down, Alt+wheel and the automatic fit on load are all frozen) until it is unticked.
@@ -459,6 +460,12 @@ class RollWindow(QMainWindow):
                 act.triggered.connect(lambda _=False, k=key, v=value: (tool_cursors.set_pref(k, v), self.set_tool(st.tool)))
                 group.addAction(act)
                 sub.addAction(act)
+        a(m, "Hear notes when clicked (roll and velocity lane)", lambda on: (setattr(roll, "hear_clicks", on), st.settings.setValue("hear_clicks", on)), checkable=True,
+          checked=str(st.settings.value("hear_clicks", "true")).lower() != "false")
+        roll.hear_clicks = str(st.settings.value("hear_clicks", "true")).lower() != "false"
+        a(m, "Centre the roll on a track when it is selected", lambda on: (setattr(self, "centre_on_select", on), st.settings.setValue("centre_track", on)), checkable=True,
+          checked=str(st.settings.value("centre_track", "true")).lower() != "false")
+        self.centre_on_select = str(st.settings.value("centre_track", "true")).lower() != "false"
         a(m, "Lock the key height", self.set_key_height_locked, checkable=True, checked=False)
         a(m, "Show the score's quantised notes as shadows", lambda on: (setattr(roll, "show_ghosts", on), st.refresh_roll(True)), checkable=True, checked=True)
         a(m, "Colour notes by track", lambda on: (setattr(roll, "colour_by_track", on), st.refresh_roll(True)), checkable=True, checked=True)
@@ -507,6 +514,20 @@ class RollWindow(QMainWindow):
             return max(0, int(st.barmap.anchors[0] * st.roll.pps) - 8)
         except Exception:
             return 0
+
+    centre_on_select = True
+
+    def centre_on_voice(self, key):
+        """Scroll the roll vertically so the pitch range of one track (track, channel) sits in the middle of the window."""
+        st, roll = self.stave, self.stave.roll
+        pitches = [n.pitch for n in st.notes if (n.track, n.ch) == tuple(key)]
+        if not pitches:
+            return
+        middle = (min(pitches) + max(pitches)) / 2.0
+        row = self.M.ROW
+        target = (roll.top - middle) * row + row / 2.0 - roll.viewport().height() / 2.0
+        bar = roll.verticalScrollBar()
+        bar.setValue(int(max(bar.minimum(), min(bar.maximum(), target))))
 
     def fit_selection(self):
         notes = self.stave.selected_notes()

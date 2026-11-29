@@ -5,6 +5,7 @@ channel (re-channels the voice's notes), instrument and note count. Tracks can b
 Everything edited here goes through the stave editor, so the engraved score follows.
 
 CHANGELOG
+2026-11-29  Clicking a track centres the roll on its notes (roll View > Centre the roll on a track when it is selected, v2.0.9-99).
 2026-11-24  Alignment covers the whole column (the cell edits no longer re-enter the table); the Organ column always shows the manual(s) and
             the registration; Instrument defaults to the registration / setter name and has a right-click menu (also on existing MIDI).
 2026-11-23  Per-column text alignment (right-click a column header, remembered); the Instrument column is editable; the Organ column shows the
@@ -155,6 +156,7 @@ class TrackPanel(QDockWidget):
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.itemSelectionChanged.connect(self._row_selected)
+        self.table.cellClicked.connect(self._row_clicked)
         self.table.itemChanged.connect(self._item_changed)
         self.table.cellDoubleClicked.connect(lambda r, c: self.map_organ() if c == 5 else None)
         lay.addWidget(self.table)
@@ -396,6 +398,13 @@ class TrackPanel(QDockWidget):
         self._busy = False
 
     # ---- events
+    def _row_clicked(self, row, _column):
+        """Clicking a track (also the one already selected) centres the roll on its notes, when that option is on."""
+        win = self.parent()
+        centre = getattr(win, "centre_on_voice", None)
+        if centre is not None and getattr(win, "centre_on_select", False) and 0 <= row < len(self.keys):
+            centre(self.keys[row])
+
     def _row_selected(self):
         if self._busy:
             return

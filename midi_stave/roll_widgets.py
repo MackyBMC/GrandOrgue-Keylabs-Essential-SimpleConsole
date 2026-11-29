@@ -3,6 +3,7 @@
 Split out of midi_stave.py without behaviour change (imported by bare name like core / render; midi_stave.py re-imports every name).
 
 CHANGELOG
+2026-11-29  hear_clicks (RollView): clicking a note, and releasing the velocity lane, sound the note when the roll View > "Hear notes when clicked" is on (v2.0.9-99).
 2026-11-29  Faded notes: opacity (NoteItem.dim_opacity / RollView.DIM_OPACITY) and an optional single colour (NoteItem.dim_colour) are settable from the roll View menu; only_quantised draws just the score's quantised notes, filled, view only (v2.0.9-94).
 2026-11-28  Hovering a note restores the active tool's cursor; note names use a fixed pixel size unless "Note text follows the key height" is on.
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
@@ -207,7 +208,8 @@ class VelocityLane(QWidget):
             note, _b, group = self.edit
             self.edit = None
             st = self.stave
-            st.audition(note.pitch, note.vel)
+            if st.roll.hear_clicks:
+                st.audition(note.pitch, note.vel)
             st.refresh_roll(keep_view=True)
             st.changed(delay=300)
 
@@ -242,6 +244,7 @@ class RollView(QGraphicsView):
         self.band = None                      # rubber-band selection: [origin point, QRubberBand, add-to-selection]
         self.sel_notes = set()
         self.highlight_scale, self.invert_grid, self.grid_mode, self.show_ghosts = False, False, "grid", True
+        self.hear_clicks = True                                    # clicking a note / setting its velocity sounds it (roll View > Hear notes when clicked)
         self.only_quantised = False                                # view only: the score's quantised notes drawn filled instead of the MIDI notes
         self.cursor_sec = 0.0
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -428,6 +431,9 @@ class RollView(QGraphicsView):
                     self.stretch = {"side": side, "origin": self.mapToScene(event.pos()), "note": item.note, "moved": False}
                     return
                 self.drag = (self.mapToScene(event.pos()), item.note, False)
+                owner = getattr(self, "window_ref")
+                if self.hear_clicks and owner.tool == "select":
+                    owner.audition(item.note.pitch, item.note.vel)        # hear the note you clicked
                 return
             if not isinstance(item, BarLine):
                 shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
