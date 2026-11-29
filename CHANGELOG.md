@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.9-98 (2026-11-29)
 
 ### New
 - Note ranges (stave splits, pedal range, Shape MIDI timing from / to, custom layout ranges) show a number and its letter, e.g. "48 (C3)", and accept either when typed: 48, c3, F#4, db2.
