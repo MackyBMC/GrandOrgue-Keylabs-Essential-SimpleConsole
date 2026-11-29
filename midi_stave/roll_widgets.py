@@ -3,6 +3,7 @@
 Split out of midi_stave.py without behaviour change (imported by bare name like core / render; midi_stave.py re-imports every name).
 
 CHANGELOG
+2026-11-29  Keyboard editing (v2.0.9-101): RollView.window_ref is typed (Any), which clears the attribute errors; RollView forwards keys to Stave.key_editor first, a click moves the edit cursor, the right-click menu lists the keyboard commands.
 2026-11-29  hear_clicks (RollView): clicking a note, and releasing the velocity lane, sound the note when the roll View > "Hear notes when clicked" is on (v2.0.9-99).
 2026-11-29  Faded notes: opacity (NoteItem.dim_opacity / RollView.DIM_OPACITY) and an optional single colour (NoteItem.dim_colour) are settable from the roll View menu; only_quantised draws just the score's quantised notes, filled, view only (v2.0.9-94).
 2026-11-28  Hovering a note restores the active tool's cursor; note names use a fixed pixel size unless "Note text follows the key height" is on.
@@ -11,6 +12,7 @@ CHANGELOG
 2026-11-27  Moved verbatim from midi_stave.py (modularisation, v2.0.9-69).
 """
 
+from typing import Any
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -215,6 +217,7 @@ class VelocityLane(QWidget):
 
 
 class RollView(QGraphicsView):
+    window_ref: Any                          # the Stave that owns this roll (set right after it is created)
     DIM_OPACITY = 0.4                        # same transparency as NoteItem.style gives the notes of the other tracks
     hoverInfo = Signal(str)
     barMoved = Signal(int, float)
@@ -353,6 +356,9 @@ class RollView(QGraphicsView):
         self.apply_selection()
         self.set_playhead(self.play_time)
         self.select(selected)
+        editor = getattr(getattr(self, "window_ref"), "key_editor", None)
+        if editor is not None:
+            editor.redraw()                                         # the edit cursor lives in the scene that was just rebuilt
 
     def apply_selection(self, sel=None):
         if sel is not None:
@@ -439,6 +445,11 @@ class RollView(QGraphicsView):
                 shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
                 if not shift:
                     self.window_ref.select_note(None, False)
+                editor = getattr(self.window_ref, "key_editor")
+                if editor.on:                                         # keyboard edit mode: a click also puts the cursor there
+                    spot = self.mapToScene(event.pos())
+                    editor.jump_to(self.window_ref.barmap.sec_to_beat(self.window_ref.snap_sec(max(0.0, spot.x() / self.pps))),
+                                   self.top - int(spot.y() // ROW))
                 if self.window_ref.tool == "select":                  # drag on empty space: rubber-band select (Shift adds)
                     from PySide6.QtWidgets import QRubberBand
                     box = QRubberBand(QRubberBand.Shape.Rectangle, self.viewport())
@@ -568,7 +579,8 @@ class RollView(QGraphicsView):
         super().mouseDoubleClickEvent(event)
 
     def keyPressEvent(self, event):
-        if self.window_ref.key_edit(event):
+        owner = getattr(self, "window_ref")
+        if owner.key_editor.handle(event) or owner.key_edit(event):
             return
         super().keyPressEvent(event)
 
@@ -620,4 +632,5 @@ class RollView(QGraphicsView):
         menu.addAction("Insert a bar line here", lambda: self.insertRequested.emit(max(0.0, scene_pos.x() / self.pps)))
         menu.addAction("Add a note here", lambda: self.window_ref.add_note_at(max(0.0, scene_pos.x() / self.pps),
                                                                               self.top - int(scene_pos.y() // ROW)))
+        getattr(self.window_ref, "key_editor").fill_menu(menu.addMenu("Keyboard editing"))
         menu.exec(event.globalPos())

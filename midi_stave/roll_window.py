@@ -2,6 +2,8 @@
 strip, a keyboard and a velocity lane that all share two scroll bars (one horizontal, one vertical).
 
 CHANGELOG
+2026-11-29  Key tips (v2.0.9-104): View > Show key tips when a modifier is held; key_tips() rows for keyboard edit mode.
+2026-11-29  Keyboard editing (v2.0.9-101): Edit > Keyboard edit mode (Ctrl+K); Space, Delete and the Shift / Ctrl arrow shortcuts follow the mode.
 2026-11-29  View: "Hear notes when clicked" (roll notes and the velocity lane), "Centre on a track when it is selected" + centre_on_voice() (v2.0.9-99).
 2026-11-29  View > Mouse cursor writes the app-wide cursor settings (shared with the main window's View > Mouse cursors...).
 2026-11-29  View: "Faded notes" opacity 10-80 % and colour (track colours / grey / choose), "Show only the quantised notes (view only)" (v2.0.9-94).
@@ -418,15 +420,17 @@ class RollWindow(QMainWindow):
         a(m, "Copy", st.copy_notes, "Ctrl+C")
         a(m, "Paste (at the last click / selected bar)", st.paste_notes, "Ctrl+V")
         a(m, "Duplicate", lambda: st.duplicate_notes(st.selected_notes()), "Ctrl+B")
-        a(m, "Delete", lambda: st.delete_notes(st.selected_notes()), "Del")
+        a(m, "Delete", lambda: st.key_editor.delete() if st.key_editor.on else st.delete_notes(st.selected_notes()), "Del")
+        self.edit_mode_action = a(m, "Keyboard edit mode (cursor, Space writes, ? lists keys)", st.key_editor.set_on, "Ctrl+K", checkable=True)
+        st.key_editor.on_change = self.edit_mode_action.setChecked
         m.addSeparator()
         mv = m.addMenu("Move selection")
-        a(mv, "Nudge left by one snap step", lambda: st.shift_selected(-1), "Shift+Left")
-        a(mv, "Nudge right by one snap step", lambda: st.shift_selected(1), "Shift+Right")
-        a(mv, "Semitone up", lambda: st.transpose_selected(1), "Shift+Up")
-        a(mv, "Semitone down", lambda: st.transpose_selected(-1), "Shift+Down")
-        a(mv, "Octave up", lambda: st.transpose_selected(12), "Ctrl+Up")
-        a(mv, "Octave down", lambda: st.transpose_selected(-12), "Ctrl+Down")
+        a(mv, "Nudge left by one snap step", lambda: self._arrow(Qt.Key.Key_Left, False, True, lambda: st.shift_selected(-1)), "Shift+Left")
+        a(mv, "Nudge right by one snap step", lambda: self._arrow(Qt.Key.Key_Right, False, True, lambda: st.shift_selected(1)), "Shift+Right")
+        a(mv, "Semitone up", lambda: self._arrow(Qt.Key.Key_Up, False, True, lambda: st.transpose_selected(1)), "Shift+Up")
+        a(mv, "Semitone down", lambda: self._arrow(Qt.Key.Key_Down, False, True, lambda: st.transpose_selected(-1)), "Shift+Down")
+        a(mv, "Octave up", lambda: self._arrow(Qt.Key.Key_Up, True, False, lambda: st.transpose_selected(12)), "Ctrl+Up")
+        a(mv, "Octave down", lambda: self._arrow(Qt.Key.Key_Down, True, False, lambda: st.transpose_selected(-12)), "Ctrl+Down")
         tm = m.addMenu("Timing and length")
         a(tm, "Shape MIDI timing (quantise, swing, humanise, legato)...", st.open_shape, "Ctrl+Alt+Q")
         a(tm, "Snap the starts to the grid", st.quantise_starts, "Ctrl+Q")
@@ -445,6 +449,8 @@ class RollWindow(QMainWindow):
         a(m, "Everything in the selected bar", lambda: st.select_all_notes("bar"))
         a(m, "Everything from here on", lambda: st.select_all_notes("after"))
         m = self.menuBar().addMenu("&View")
+        import key_tips
+        key_tips.menu_action(m)
         a(m, "Note names on the notes", lambda on: (setattr(self.M.NoteItem, "show_labels", on), roll.viewport().update()), checkable=True, checked=True)
         a(m, "Note text follows the key height (off: fixed size)", lambda on: (setattr(self.M.NoteItem, "flow_text", on), roll.viewport().update()), checkable=True, checked=False)
         cur = m.addMenu("Mouse cursor")
@@ -499,7 +505,24 @@ class RollWindow(QMainWindow):
         self.layout_menu.aboutToShow.connect(self._fill_layout_menu)
 
     def _shortcuts(self):
-        QShortcut(QKeySequence(Qt.Key.Key_Space), self, self.stave.toggle_play)
+        QShortcut(QKeySequence(Qt.Key.Key_Space), self, self._space)
+
+    def key_tips(self, modifier):
+        """Rows for the key-tips card (key_tips.py): the keyboard edit mode keys, when that mode is on."""
+        import key_editor
+        return key_editor.TIPS.get(modifier, []) if self.stave.key_editor.on else []
+
+    def _space(self):
+        """Space plays / stops; in keyboard edit mode it writes a note at the cursor instead (P plays)."""
+        if self.stave.key_editor.on:
+            self.stave.key_editor.write_note()
+        else:
+            self.stave.toggle_play()
+
+    def _arrow(self, key, ctrl, shift, otherwise):
+        """Edit-menu arrow shortcuts: cursor / selection moves in keyboard edit mode, the usual note move otherwise."""
+        if not self.stave.key_editor.arrow(key, ctrl, shift):
+            otherwise()
 
     def fit_all(self):
         st = self.stave

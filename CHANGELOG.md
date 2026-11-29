@@ -30,6 +30,11 @@
 ### Fixed
 - Mouse cursors: the drawn arrow is now used in every window, dialog and menu (not only the roll and the cursor dialog); resize / hand cursors set later by Qt are converted too.
 - Piano roll: clicking a track centres the roll on its notes, and clicking a note sounds it (like the velocity lane); both are View toggles, on by default.
+- Stave Station: clicking near a note now selects the note instead of the stave / bar: hits were matched at a fixed 120 bpm, so files at other tempos missed notes further right; the click tolerance is also at least ~12 px.
+- Piano roll: keyboard edit mode (Edit > Keyboard edit mode, Ctrl+K): a cursor on the grid moved with the arrows, Space writes a note, Shift+arrows select, G grabs, ? lists the keys.
+- Stave Station: keyboard mode (Ctrl+K): arrows walk the notes and chords, Shift extends, G grabs, letters set the note name, N writes the next note, ? lists the keys.
+- GrandOrgue: File > GrandOrgue - start it with the bridge (config launch_grandorgue, default on), restart it when another organ is chosen (relaunch_grandorgue_on_change), or restart it now.
+- Key tips: hold Shift, Ctrl or Alt for about half a second and a card lists what that key does here (the keyboard-mode keys included); Alt also puts letter badges on the tools. View > Show key tips turns it off.
 - Open MIDI / take: Browse... starts in the folder you last opened a file from again (main window, Stave Station and Piano Roll).
 - Faster start: setter files are parsed once with libyaml (when installed) and kept until they change, and the setter-folder damage scan is skipped while the folder is unchanged; the Stave Station opens quicker.
 - Stave Station: the engraving process is started and warmed up in the background when the editor is built, so the first score appears sooner (first engrave 0.45 s -> 0.1 s in the test).

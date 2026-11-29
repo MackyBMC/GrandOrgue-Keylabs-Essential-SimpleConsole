@@ -3,6 +3,8 @@
 Split out of midi_stave.py without behaviour change (imported by bare name like core / render; midi_stave.py re-imports every name).
 
 CHANGELOG
+2026-11-29  Score keyboard mode (v2.0.9-102): ScorePage forwards keys to Stave.score_keys first.
+2026-11-29  Click tolerance for notes is at least ~12 screen pixels (ScorePage.hit_radius), so near-misses select the note instead of falling through to the stave / bar; right-click uses it too (v2.0.9-100).
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
 2026-11-27  Moved verbatim from midi_stave.py (modularisation, v2.0.9-69).
 """
@@ -10,6 +12,7 @@ CHANGELOG
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QKeyEvent,
     QPainter,
     QPen,
 )
@@ -17,6 +20,7 @@ from PySide6.QtWidgets import (
     QGraphicsRectItem,
 )
 from PySide6.QtCore import (
+    QEvent,
     QPointF,
     QRect,
     QRectF,
@@ -83,6 +87,13 @@ class ScorePage(QSvgWidget):
         vw, vh = self.stave.page_dims[self.index] if self.index < len(self.stave.page_dims) else (1.0, 1.0)
         return pos.x() / max(1, self.width()) * vw, pos.y() / max(1, self.height()) * vh
 
+    def hit_radius(self):
+        """Click tolerance in staff spaces: never smaller than about 12 screen pixels, so notes on a dense / small-scale page stay easy to hit."""
+        vw = self.stave.page_dims[self.index][0] if self.index < len(self.stave.page_dims) else 1.0
+        space = self.stave.spaces[self.index] if self.index < len(self.stave.spaces) else 18.0
+        px_per_space = max(0.5, space * self.width() / max(1.0, vw))
+        return max(1.3, min(3.0, 12.0 / px_per_space))
+
     def paintEvent(self, event):
         super().paintEvent(event)
         bands = [b for b in (self.stave.stave_bands[self.index] if self.index < len(getattr(self.stave, "stave_bands", [])) else [])
@@ -147,7 +158,7 @@ class ScorePage(QSvgWidget):
         self.setFocus()
         if event.button() == Qt.MouseButton.LeftButton:
             x, y = self.to_svg(event.position())
-            hit, note = self.stave.hit_near(self.index, x, y, 1.0)
+            hit, note = self.stave.hit_near(self.index, x, y, self.hit_radius())
             shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
             if note is not None and self.stave.tool_click(note):       # erase / toe / heel tools act on the click
                 return
@@ -166,9 +177,9 @@ class ScorePage(QSvgWidget):
                 if not shift:
                     self.stave.select_note(None, False)
         elif event.button() == Qt.MouseButton.RightButton:
-            hit = self.stave.hit_at(self.index, *self.to_svg(event.position()))
-            if hit is not None:
-                self.stave.note_menu(hit, event.globalPosition().toPoint())
+            _hit, note = self.stave.hit_near(self.index, *self.to_svg(event.position()), self.hit_radius())
+            if note is not None:
+                self.stave.note_menu(note, event.globalPosition().toPoint())
 
     def mouseMoveEvent(self, event):
         if self.drag is not None:
@@ -230,6 +241,14 @@ class ScorePage(QSvgWidget):
         self.update()
         event.acceptProposedAction()
 
+    def event(self, event):
+        if isinstance(event, QKeyEvent) and event.type() == QEvent.Type.ShortcutOverride and self.stave.score_keys.wants(event):
+            event.accept()                                      # the keyboard mode owns the key, not a window shortcut
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event):
+        if self.stave.score_keys.handle(event):
+            return
         if not self.stave.key_edit(event):
             super().keyPressEvent(event)

@@ -1,5 +1,9 @@
 """
 CHANGELOG
+2026-11-29  Key tips (v2.0.9-104): key_tips() / key_tip_badges() for the key-tips card.
+2026-11-29  Score keyboard mode (v2.0.9-102): Stave owns a ScoreKeys (score_keys.py), Ctrl+K toggles it.
+2026-11-29  Keyboard editing (v2.0.9-101): Stave owns a KeyEditor (key_editor.py); add_note_at takes an optional length in beats.
+2026-11-29  Fix (v2.0.9-100): note hits were matched to notes using a fixed 120 bpm, so on a file with another tempo clicks missed later notes (worse towards the right) and selected the stave instead; collect_hits now gets the engraved tempo.
 2026-11-29  Stave split / pedal ranges are note spin boxes showing "60 (C4)" and accepting numbers or note names (pitch_spin.py, v2.0.9-96).
 2026-11-29  refresh_roll also builds the shadows while the roll shows only the quantised notes (v2.0.9-94).
 2026-11-29  params()["adv"]["solfa_doh"]: the doh chosen in the Sol-fa entry reaches the engraver (v2.0.9-93).
@@ -111,6 +115,8 @@ from keylab_bridge.tempo import TempoSession
 from tempo_control import TempoControl
 
 import core
+import key_editor
+import score_keys
 import render
 import project
 import sessionmeta
@@ -666,6 +672,7 @@ class Stave(QMainWindow):
         self.body.addWidget(self.splitter)
         self.roll = RollView()
         self.roll.window_ref = self
+        self.key_editor = key_editor.KeyEditor(self)      # edit cursor + keys for the piano roll (key_editor.py)
         self._roll_metrics()
         self.roll.barMoved.connect(self.bar_moved)
         self.roll.barSelected.connect(self.select_bar)
@@ -675,6 +682,8 @@ class Stave(QMainWindow):
         self.roll_host = None                            # set by the bridge window: show the piano roll as a dock
         self.roll_window = None                          # the piano roll lives in its own window (roll_window.py), opened on demand
         self.preview = QScrollArea()
+        self.score_keys = score_keys.ScoreKeys(self)          # keyboard editing of the engraved score (score_keys.py)
+        QShortcut(QKeySequence("Ctrl+K"), self, lambda: self.score_keys.set_on(not self.score_keys.on))
         self.preview.setWidgetResizable(True)
         self.preview_host = QWidget()
         self.preview_layout = QVBoxLayout(self.preview_host)
@@ -2392,7 +2401,7 @@ class Stave(QMainWindow):
         self.after_edit()
         self.preview_pitch(pitch_shown, n)
 
-    def add_note_at(self, t, pitch, free=False):
+    def add_note_at(self, t, pitch, free=False, beats=None):
         if not 0 <= pitch <= 127:
             return
         self.push_undo()
@@ -2401,7 +2410,7 @@ class Stave(QMainWindow):
             start = self.snap_sec(t)
         finally:
             self._free = False
-        beats = dict(self.LENGTHS).get(self.new_len.currentText(), 1.0)
+        beats = beats or dict(self.LENGTHS).get(self.new_len.currentText(), 1.0)
         end = self.barmap.beat_to_sec(self.barmap.sec_to_beat(start) + beats)
         av = getattr(self, "active_voice", None)           # the active track chosen in the Track / Roll editor
         track, channel = (av[0], av[1]) if av else ((self.notes[-1].track, self.notes[-1].ch) if self.notes else (0, 0))
@@ -2409,6 +2418,24 @@ class Stave(QMainWindow):
         self.notes.append(n)
         self.sel_notes = {id(n)}
         self.after_edit()
+
+    def key_tips(self, modifier):
+        """Rows for the key-tips card (key_tips.py): the score keyboard mode keys, when that mode is on."""
+        return score_keys.TIPS.get(modifier, []) if self.score_keys.on else []
+
+    def key_tip_badges(self):
+        """Letter badges for the tool buttons (their keys are plain shortcuts, so the buttons do not know them)."""
+        import importlib
+        from PySide6.QtWidgets import QToolBar
+        out = []
+        tools = getattr(self, "tool_actions", {})
+        for kind, _tip, key in importlib.import_module("chrome").TOOLS:
+            for bar in self.findChildren(QToolBar):
+                widget = bar.widgetForAction(tools[kind]) if kind in tools else None
+                if widget is not None:
+                    out.append((widget, key))
+                    break
+        return out
 
     def key_edit(self, event):
         key, mods = event.key(), event.modifiers()
@@ -2941,7 +2968,7 @@ class Stave(QMainWindow):
                 xml = render.musicxml(score)
                 width, height, _ = PAGE_SIZES[p["page"]]
                 pages = render.svg_pages(xml, width, height, p["scale"], spacing=p.get("spacing"))
-                hits, dims, spaces = render.collect_hits(120.0)
+                hits, dims, spaces = render.collect_hits(float(int(round(p["tempo_bpm"]))) if p.get("tempo_bpm") else 120.0)
                 result = {"q": q, "xml": xml, "pages": pages, "p": p, "src_key": src_key, "hits": hits, "dims": dims,
                           "spaces": spaces}
             except Exception as exc:

@@ -110,3 +110,4 @@ verbose: false            # F2 or 'debug on' enables raw incoming/outgoing MIDI 
 # The MIDI channels and CC numbers the bridge uses (commands 16, stops 15, feedback 14, volumes 12)
 # are fixed by Friesach-midi-settings-KeyLab.yaml in GrandOrgue. Do not change them here.
 organ_layout_file: 'Organs/Friesach FullImageResolution.layout.yaml'
+launch_grandorgue: 'false'

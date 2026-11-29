@@ -5,6 +5,7 @@ the bridge's own MIDI threads and the GUI (screens freeze, the controller seems 
 own GIL, so the console stays responsive while a score is engraved.
 
 CHANGELOG
+2026-11-29  Fix (v2.0.9-100): note hits were matched to notes using a fixed 120 bpm, so on a file with another tempo clicks missed later notes (worse towards the right) and selected the stave instead; collect_hits now gets the engraved tempo.
 2026-11-28  warm_up() imports music21 and engraves one note (it only started Verovio before, and nothing called it); Stave.prewarm_engraver() now starts the engraving process in the background.
 2026-10-23  New: moved the engraving off the bridge's process.
 """
@@ -43,7 +44,7 @@ def run(p, notes, anchors, beats, voice_names, page_wh):
         xml = render.musicxml(score)
         render.init_verovio()
         pages = render.svg_pages(xml, page_wh[0], page_wh[1], p["scale"], spacing=p.get("spacing"))
-        hits, dims, spaces = render.collect_hits(120.0)
+        hits, dims, spaces = render.collect_hits(float(int(round(p["tempo_bpm"]))) if p.get("tempo_bpm") else 120.0)
         return {"q": q, "xml": xml, "pages": pages, "p": p, "src_key": src_key, "hits": hits, "dims": dims, "spaces": spaces}
     except Exception as exc:
         import traceback

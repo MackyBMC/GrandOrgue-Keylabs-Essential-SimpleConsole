@@ -193,6 +193,9 @@ positioning/sizing may not work correctly under Wayland. See the official
 settings include:
 
 - `organ_path`: the GrandOrgue organ file.
+- `launch_grandorgue` (default `true`): start GrandOrgue together with the bridge. `false` leaves that to you.
+- `relaunch_grandorgue_on_change` (default `false`): restart GrandOrgue (closed politely, never killed) when another
+  organ is chosen with "Use this organ". Both are also check boxes under File > GrandOrgue, which can restart it now.
 - `ports.go` and `ports.go_out`: virtual MIDI connections between the bridge and
   GrandOrgue.
 - `ports.keylab_in`, `ports.keylab_out`, and `ports.keylab_main_in`: KeyLab DAW,

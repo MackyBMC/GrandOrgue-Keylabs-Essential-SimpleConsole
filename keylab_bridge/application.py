@@ -1,6 +1,7 @@
 """Bridge application state, event handling, and lifecycle.
 
 CHANGELOG
+2026-11-29  GrandOrgue launch options (v2.0.9-103): restart_grandorgue(), config_organ_path(), go_changed(); Use this organ restarts GrandOrgue when relaunch_grandorgue_on_change is on.
 2026-11-26  A SETTER marker at the start of a recording no longer reloads the setter the organ is already on (the reload muted GrandOrgue for seconds while the picture ran: sound started late on every recording).
 2026-11-25  The take player waits for the organ to load the opening setter before the first note (sound and picture start together).
 2026-11-25  A live recording without count-in is trimmed to start at its first note; with a count-in time 0 stays the downbeat after the count-in.
@@ -505,7 +506,38 @@ class BridgeApp:
         if chosen["combination_set"]:
             set_config_key(self.cfg_path, "combination_set", chosen["combination_set"])
         self.log(f"Organ {chosen['organ'] or stem} selected; restart the bridge to load it", notify=False)
+        self.go_changed(f"organ {chosen['organ'] or stem}")
         return True
+
+    def config_organ_path(self):
+        """The organ file config.yaml names now (it can differ from the loaded one after Use this organ)."""
+        try:
+            import yaml
+            with open(self.cfg_path, encoding="utf-8") as handle:
+                return str((yaml.safe_load(handle) or {}).get("organ_path", "")) or self.active_organ_path
+        except Exception:
+            return self.active_organ_path
+
+    def restart_grandorgue(self, reason="", wait=True):
+        """Close GrandOrgue politely and start it again with the organ from config.yaml (off the caller's thread when wait is False)."""
+        from keylab_bridge import go_launcher
+
+        def job():
+            try:
+                note = go_launcher.restart_grandorgue(self.config_organ_path())
+            except OSError as exc:
+                note = f"GrandOrgue could not be restarted: {exc}"
+            self.log(f"{note}" + (f" ({reason})" if reason else ""))
+        if wait:
+            job()
+        else:
+            threading.Thread(target=job, daemon=True, name="restart-grandorgue").start()
+
+    def go_changed(self, reason):
+        """The organ (or its MIDI settings) changed: restart GrandOrgue when config relaunch_grandorgue_on_change is on."""
+        from keylab_bridge import go_launcher
+        if go_launcher.relaunch_enabled(self.raw):
+            self.restart_grandorgue(reason, wait=False)
 
     def _refresh_organ_map(self, profile):
         """The active organ's map follows the live layout; any other scanned organ gets its map from add_organ()."""

@@ -53,6 +53,7 @@ solution on awkward driver setups - use --kl-main (no relay) whenever direct sha
   (then point GrandOrgue's MIDI input at "KL2GO" instead of the KeyLab MAIN device)
 
 CHANGELOG
+2026-11-29  GrandOrgue launch options (v2.0.9-103): config launch_grandorgue (default true) decides whether GrandOrgue is started with the bridge.
 2026-11-25  GUI metrics (gui_metrics.yaml next to config.yaml) are loaded, and the graphics backend chosen, before the Qt application is created.
 2026-11-24  Load gui_layout metrics from config.yaml before the first Qt theme application.
 2026-11-12  Only one bridge per config folder: a second launch says so and exits (keylab_bridge/instance.py).
@@ -189,8 +190,8 @@ def main():
                 print("Install it with: python -m pip install PySide6", file=sys.stderr)
                 return 1
             try:
-                from keylab_bridge.go_launcher import start_grandorgue
-                warning = start_grandorgue(app.active_organ_path)
+                from keylab_bridge.go_launcher import launch_enabled, start_grandorgue
+                warning = start_grandorgue(app.active_organ_path) if launch_enabled(app.raw) else None      # config launch_grandorgue: false = leave GrandOrgue to you
                 if warning:
                     print(f"GrandOrgue startup warning: {warning}", file=sys.stderr)
             except OSError as exc:

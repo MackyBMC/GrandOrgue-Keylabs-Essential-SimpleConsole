@@ -1,6 +1,8 @@
 """Optional PySide6 dashboard for the KeyLab bridge.
 
 CHANGELOG
+2026-11-29  Key tips (v2.0.9-104): View > Show key tips when a modifier is held; the filter is installed at start-up.
+2026-11-29  GrandOrgue launch options (v2.0.9-103): File > GrandOrgue: start with the bridge, restart on organ change, restart now.
 2026-11-29  View > Mouse cursors...: drawn cursors for the whole app (pointer, resize, move, grab, cross, not-allowed), size / colours / on-off (cursor_theme.py); installed when the window opens (v2.0.9-95).
 2026-11-28  Closing the app asks Save project / Export MIDI / Discard / Cancel when the Stave Station / Piano Roll have unsaved changes; File > Save project writes the .ss now (Stave.save_now).
 2026-11-28  Window > "Tile Bridge / Stave / Roll" (Ctrl+Alt+T): the three tabs become dock windows that can float, split into quadrants and nest, with slim title bars and 3 px separators; switching it off puts them back as tabs. The Alt+1..3 window shortcuts raise the tile in this mode.
@@ -186,7 +188,9 @@ from PySide6.QtWidgets import (
 )
 
 from keylab_bridge.midi_protocol import UNASSIGNED_PAD_COLOR, VOLS
-from keylab_bridge.preset_store import set_config_value
+import key_tips
+from keylab_bridge import go_launcher
+from keylab_bridge.preset_store import set_config_key, set_config_value
 from tempo_control import TempoControl
 from translations import LANGUAGE_NAMES, THEME_PALETTES, contrast_text, translate
 from gui import window_memory
@@ -2173,6 +2177,11 @@ class BridgeWindow(QMainWindow):
             self.top_tabs.blockSignals(False)
         self._apply_menus()
 
+    def _set_go_option(self, key, on):
+        """File > GrandOrgue check boxes: saved in config.yaml (comments kept) and live in the bridge."""
+        set_config_key(self.bridge.cfg_path, key, "true" if on else "false")
+        self.bridge.raw[key] = bool(on)
+
     def _build_menus(self):
         bar = self.menuBar()
         self._placeholders = {}
@@ -2199,6 +2208,16 @@ class BridgeWindow(QMainWindow):
         add(file_menu, "Save pro&ject", stave_action("save_now"))
         add(file_menu, "Save project &as...", stave_action("save_project_as", True))
         file_menu.addSeparator()
+        go_menu = file_menu.addMenu("&GrandOrgue")
+        for key, text, enabled in (("launch_grandorgue", "Start GrandOrgue with the bridge", go_launcher.launch_enabled(self.bridge.raw)),
+                                   ("relaunch_grandorgue_on_change", "Restart GrandOrgue when another organ is chosen",
+                                    go_launcher.relaunch_enabled(self.bridge.raw))):
+            action = go_menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(enabled)
+            action.toggled.connect(lambda on, k=key: self._set_go_option(k, on))
+        add(go_menu, "&Restart GrandOrgue now (organ from config.yaml)", lambda: self.bridge.restart_grandorgue("menu", wait=False))
+        file_menu.addSeparator()
         add(file_menu, "&Quit", self.close, "Ctrl+Q")
         edit_menu = bar.addMenu("&Edit")
         select_menu = bar.addMenu("&Select")
@@ -2211,6 +2230,7 @@ class BridgeWindow(QMainWindow):
         add(view_menu, "&Piano Roll", lambda: self._goto_window(2))
         add(view_menu, "S&heet music", self.show_sheet_music)
         add(view_menu, "Mouse &cursors...", self.show_cursor_dialog)
+        key_tips.menu_action(view_menu)
         add(view_menu, "&LCD float / dock", self.toggle_lcd_float)
         edits = add(view_menu, "Play stave &edits in the main window", lambda: None)
         edits.setCheckable(True)
@@ -2838,6 +2858,7 @@ def run_qt_ui(bridge, ui):
     application.aboutToQuit.connect(WINDOW_MEMORY.flush)
     import cursor_theme
     cursor_theme.install(application)
+    key_tips.install(application)
     window = BridgeWindow(bridge)
     engine_thread = threading.Thread(target=bridge.run, name="bridge-engine", daemon=True)
     engine_thread.start()
