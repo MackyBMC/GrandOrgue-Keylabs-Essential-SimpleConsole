@@ -1,6 +1,7 @@
 """Single source of truth for the version. Bump here, tag `v<version>`, push: the release workflow does the rest.
 
 CHANGELOG
+2026-12-01  Prepare release v2.1.0.
 2026-11-29  Prepare release v2.0.9-98.
 2026-11-21  Prepare release v2.0.9-32.
 2026-11-21  Version may be X.Y.Z or X.Y.Z-N[letters] (2.0.9, 2.0.9-1, 2.0.9-1a); APP_VERSION_NUMERIC gives the four-number form Windows executables need.
@@ -10,7 +11,7 @@ CHANGELOG
 APP_NAME = "KeyLab GrandOrgue Bridge"
 AUTHOR = "Basil Mc Helm"
 COPYRIGHT = f"Copyright (c) 2026 {AUTHOR}"
-APP_VERSION = "2.0.9-98"              # X.Y.Z, or X.Y.Z-N with optional letters: 2.0.9-1, 2.0.9-1a, 2.0.9-2b
+APP_VERSION = "2.1.0"              # X.Y.Z, or X.Y.Z-N with optional letters: 2.0.9-1, 2.0.9-1a, 2.0.9-2b
 
 import re as _re
 
