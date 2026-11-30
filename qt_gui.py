@@ -1,6 +1,9 @@
 """Optional PySide6 dashboard for the KeyLab bridge.
 
 CHANGELOG
+2026-11-30  Docking fix (v2.0.9-110): dock nesting / tabbing always on and the side columns own the corners, so the mixer (and any panel) can go in every slot and stack more than two.
+2026-11-29  LCD panel frame (v2.0.9-108): View > Panel frame; untiling takes the pages out of the LCD frame first.
+2026-11-29  Detach cues (v2.0.9-106): View > Show detach cues and frames on panels; installed at start-up.
 2026-11-29  Key tips (v2.0.9-104): View > Show key tips when a modifier is held; the filter is installed at start-up.
 2026-11-29  GrandOrgue launch options (v2.0.9-103): File > GrandOrgue: start with the bridge, restart on organ change, restart now.
 2026-11-29  View > Mouse cursors...: drawn cursors for the whole app (pointer, resize, move, grab, cross, not-allowed), size / colours / on-off (cursor_theme.py); installed when the window opens (v2.0.9-95).
@@ -188,6 +191,7 @@ from PySide6.QtWidgets import (
 )
 
 from keylab_bridge.midi_protocol import UNASSIGNED_PAD_COLOR, VOLS
+import dock_cues
 import key_tips
 from keylab_bridge import go_launcher
 from keylab_bridge.preset_store import set_config_key, set_config_value
@@ -329,6 +333,7 @@ class BridgeWindow(QMainWindow):
         self._main_layout = layout
         self._docks = {}
         self._build_mixer_dock()
+        self._dock_layout_options()
         self.top_tabs = QTabWidget()
         self.top_tabs.setObjectName("topTabs")
         self.top_tabs.addTab(root, "Bridge")
@@ -1969,6 +1974,15 @@ class BridgeWindow(QMainWindow):
         bar.destroyed.connect(lambda *_: self.transport_bars.remove(bar) if bar in self.transport_bars else None)
         return bar
 
+    def _dock_layout_options(self):
+        """Panels can be dropped into every slot: nesting and tabbing always on (it was only on in tile mode), and the left / right columns own the
+        corners so they run the full height and take as many stacked panels as you drop."""
+        from PySide6.QtWidgets import QMainWindow
+        self.setDockOptions(QMainWindow.DockOption.AnimatedDocks | QMainWindow.DockOption.AllowNestedDocks | QMainWindow.DockOption.AllowTabbedDocks)
+        for corner, area in ((Qt.Corner.TopLeftCorner, Qt.DockWidgetArea.LeftDockWidgetArea), (Qt.Corner.BottomLeftCorner, Qt.DockWidgetArea.LeftDockWidgetArea),
+                             (Qt.Corner.TopRightCorner, Qt.DockWidgetArea.RightDockWidgetArea), (Qt.Corner.BottomRightCorner, Qt.DockWidgetArea.RightDockWidgetArea)):
+            self.setCorner(corner, area)
+
     def _build_mixer_dock(self):
         """The mixer lives in a dock of the main window, so it is there on every tab; drag it anywhere or float it."""
         from PySide6.QtCore import QSettings
@@ -2082,6 +2096,8 @@ class BridgeWindow(QMainWindow):
             self.top_tabs.blockSignals(True)
             for dock, (_p, title, _k) in zip(docks, [(None, "Bridge", ""), (None, "Stave Station", ""), (None, "Piano Roll", "")]):
                 page = dock.widget()
+                if page is not None and hasattr(page, "release"):          # LCD panel frame (dock_cues): take the page out of it
+                    page = page.release()
                 if page is not None:
                     dock.setWidget(None)
                     self.top_tabs.addTab(page, title)
@@ -2231,6 +2247,8 @@ class BridgeWindow(QMainWindow):
         add(view_menu, "S&heet music", self.show_sheet_music)
         add(view_menu, "Mouse &cursors...", self.show_cursor_dialog)
         key_tips.menu_action(view_menu)
+        dock_cues.menu_action(view_menu)
+        dock_cues.frame_menu(view_menu)
         add(view_menu, "&LCD float / dock", self.toggle_lcd_float)
         edits = add(view_menu, "Play stave &edits in the main window", lambda: None)
         edits.setCheckable(True)
@@ -2859,6 +2877,7 @@ def run_qt_ui(bridge, ui):
     import cursor_theme
     cursor_theme.install(application)
     key_tips.install(application)
+    dock_cues.install(application)
     window = BridgeWindow(bridge)
     engine_thread = threading.Thread(target=bridge.run, name="bridge-engine", daemon=True)
     engine_thread.start()

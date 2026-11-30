@@ -1,6 +1,7 @@
 """Keyboard editing for the piano roll: an edit cursor you move over the grid, write notes with, and select with.
 
 CHANGELOG
+2026-11-29  Step entry (v2.0.9-105): KeyEditor.copy_forward(); Space confirms the selected note(s) and writes a copy after them; with a note selected the arrows change its pitch / time.
 2026-11-29  Key tips (v2.0.9-104): TIPS rows for the hold-a-modifier card.
 2026-11-29  New (v2.0.9-101): KeyEditor - edit mode (roll Edit > Keyboard edit mode, Ctrl+K), a cursor on the grid, Space writes a note,
             Shift+arrows select a block, G grabs the selection, [ ] / + - change length / velocity, ? shows the key list.
@@ -14,6 +15,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPen
 from PySide6.QtWidgets import QGraphicsRectItem, QLabel, QMenu
 
+import core
 import roll_widgets
 
 KEYS = [
@@ -22,7 +24,8 @@ KEYS = [
     ("PgUp / PgDn", "cursor one bar back / forward"),
     ("Home / End", "first / last note"),
     ("Tab / Shift+Tab", "next / previous note start"),
-    ("Space", "write a note at the cursor, step on"),
+    ("Space", "confirm the note and add the next one (a copy, same pitch and length); with none selected, write one at the cursor"),
+    ("Up / Down (note selected)", "change its pitch;  Left / Right nudge it;  Esc lets the arrows move the cursor again"),
     ("Enter", "select / unselect the note under the cursor (Shift: add)"),
     ("Shift + arrows", "select the notes the cursor sweeps over"),
     ("G", "grab the selection: arrows move it, Enter / G / Esc drops it"),
@@ -38,7 +41,7 @@ KEYS = [
 TIPS = {
     "shift": [("Shift + arrows", "select the notes the cursor sweeps over"), ("Shift + Enter", "add the note under the cursor to the selection"),
               ("Shift + Tab", "previous note")],
-    "ctrl": [("Ctrl + Left / Right", "cursor one beat"), ("Ctrl + Up / Down", "cursor one octave"), ("Ctrl + K", "leave keyboard edit mode")],
+    "ctrl": [("Ctrl + Left / Right", "nudge a hair (note selected) / cursor one beat"), ("Ctrl + Up / Down", "octave"), ("Ctrl + K", "leave keyboard edit mode")],
     "alt": [("Alt + Up / Down", "keys taller / shorter")],
 }
 
@@ -176,8 +179,35 @@ class KeyEditor:
             self._select([n])
 
     # ---- editing
-    def write_note(self):
+    def copy_forward(self):
+        """Step entry: confirm the selected note(s) and write a copy right after them (same pitch, length, voice). Returns the copies."""
         st = self.st
+        notes = st.selected_notes()
+        if not notes:
+            return []
+        bm = st.barmap
+        first = min(bm.sec_to_beat(n.start) for n in notes)
+        span = max(0.0625, max(bm.sec_to_beat(n.end) for n in notes) - first)
+        st.push_undo()
+        copies = []
+        for n in notes:
+            a, b = bm.sec_to_beat(n.start) + span, bm.sec_to_beat(n.end) + span
+            copies.append(core.Note(bm.beat_to_sec(a), bm.beat_to_sec(b), n.pitch, n.vel, n.ch, n.track, n.stave, n.mute))
+        st.notes.extend(copies)
+        st.sel_notes = {id(c) for c in copies}
+        st.after_edit()
+        return copies
+
+    def write_note(self):
+        """Space: with a note selected, confirm it and add the next one (a copy); with none, write a note at the cursor."""
+        st = self.st
+        if st.selected_notes():
+            copies = self.copy_forward()
+            if copies:
+                self._grab_follow()
+                if str(st.settings.value("hear_clicks", "true")).lower() != "false":
+                    st.audition(copies[0].pitch, copies[0].vel)
+            return
         n0 = len(st.notes)
         st.add_note_at(st.barmap.beat_to_sec(self.beat), self.pitch, False, self.insert_beats())
         if len(st.notes) > n0:
@@ -303,11 +333,15 @@ class KeyEditor:
         if not self.on:
             return False
         K = Qt.Key
-        if self.grab:                                       # the arrows carry the selection
+        if (self.grab or self.st.selected_notes()) and not (shift and not self.grab):      # step entry: the arrows work the note(s) just written / selected
+            sign = 1 if key in (K.Key_Right, K.Key_Up) else -1
             if key in (K.Key_Left, K.Key_Right):
-                self.st.nudge(1 if key == K.Key_Right else -1, fine=ctrl)
+                self.st.nudge(sign, fine=ctrl)
             else:
-                self.st.transpose_selected((12 if (shift or ctrl) else 1) * (1 if key == K.Key_Up else -1))
+                self.st.transpose_selected((12 if (shift or ctrl) else 1) * sign)
+                notes = self.st.selected_notes()
+                if notes and str(self.st.settings.value("hear_clicks", "true")).lower() != "false":
+                    self.st.audition(notes[0].pitch, notes[0].vel)
             self._grab_follow()
             return True
         beat = 1.0 if ctrl else self.unit()

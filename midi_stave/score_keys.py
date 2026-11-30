@@ -1,6 +1,7 @@
 """Keyboard editing for the engraved score (Stave Station): walk from note to note, select, move, write, without the mouse.
 
 CHANGELOG
+2026-11-29  Step entry (v2.0.9-105): Space (or N) confirms the selected note(s) and writes a copy after them; Up / Down step the selection through the key (Shift: semitone), Alt+Up / Down walk a chord, P plays.
 2026-11-29  Key tips (v2.0.9-104): TIPS rows for the hold-a-modifier card.
 2026-11-29  New (v2.0.9-102): ScoreKeys - keyboard edit mode for the score (Ctrl+K in the Stave editor): Left/Right walk the notes, Up/Down
             walk a chord, Shift extends the selection, G grabs, letters set the note name, N writes the next note, ? lists the keys.
@@ -15,17 +16,17 @@ from PySide6.QtWidgets import QLabel
 
 KEYS = [
     ("Left / Right", "previous / next note (Shift: extend the selection)"),
-    ("Up / Down", "the note above / below in the same chord (Shift: extend)"),
+    ("Up / Down", "the selected note(s) to the next note of the key (Shift: a semitone) - you hear it;  Alt+Up/Down walk a chord"),
     ("PgUp / PgDn", "first note of the previous / next bar"),
     ("Home / End", "first / last note"),
     ("A - G", "set the note name (nearest octave); Shift+letter = sharp"),
     (".   ,", "semitone up / down;   >  <  octave up / down"),
     ("G", "grab: arrows move the selection, G / Esc drops it"),
-    ("N", "write the next note after the selected one (same pitch and length)"),
+    ("Space  (or N)", "confirm the note and add the next one: a copy after it, same pitch and length"),
     ("[   ]", "shorter / longer by one grid step"),
     ("+   -", "louder / softer"),
     ("Delete", "delete the selection"),
-    ("Enter / Space", "hear the selection (step play) / play and stop"),
+    ("Enter / P", "hear the selection (step play) / play and stop"),
     ("Esc", "drop, then clear the selection, then leave the mode"),
     ("Ctrl+K   ?", "turn the mode on / off;  this list"),
 ]
@@ -33,10 +34,10 @@ LETTERS = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 
 
 TIPS = {
-    "shift": [("Shift + Left / Right", "extend the selection along the notes"), ("Shift + Up / Down", "extend through the chord"),
+    "shift": [("Shift + Left / Right", "extend the selection along the notes"), ("Shift + Up / Down", "raise / lower by a semitone"),
               ("Shift + A - G", "set the note name as a sharp")],
     "ctrl": [("Ctrl + Up / Down", "move the selection an octave"), ("Ctrl + K", "leave score keyboard mode")],
-    "alt": [],
+    "alt": [("Alt + Up / Down", "walk to the note above / below in the chord")],
 }
 
 
@@ -166,23 +167,37 @@ class ScoreKeys(QObject):
         self.st.after_edit()
 
     def _write_next(self):
-        st, cur = self.st, self.cur
-        if cur is None:
+        """Space: confirm the selected note(s) and write a copy right after them (same pitch, length, voice)."""
+        st = self.st
+        if not st.selected_notes() and self.cur is not None:
+            self._show([self.cur], hear=False)
+        made = st.key_editor.copy_forward()
+        if made:
+            self.cur, self.anchor = made[0], None
+            self._show(made)
+
+    def _step_pitch(self, direction, chromatic=False):
+        """Up / Down on the selected note(s): the next note of the key (Shift: a semitone) - it is heard."""
+        st = self.st
+        notes = st.selected_notes()
+        if not notes and self.cur is not None:
+            notes = [self.cur]
+            self._show(notes, hear=False)
+        if not notes:
             return
-        bm = st.barmap
-        beats = max(0.0625, bm.sec_to_beat(cur.end) - bm.sec_to_beat(cur.start))
-        old = getattr(st, "active_voice", None)
-        st.active_voice = (cur.track, cur.ch)
-        n0 = len(st.notes)
-        try:
-            st.add_note_at(cur.end, cur.pitch, True, beats)
-        finally:
-            st.active_voice = old
-        if len(st.notes) > n0:
-            made = [n for n in st.notes if id(n) in st.sel_notes]
-            if made:
-                self.cur, self.anchor = made[0], None
-                self._show(made, hear=False)
+        pcs = st._scale_pcs()
+        ladder = [m for m in range(128) if m % 12 in pcs]
+        st.push_undo()
+        for n in notes:
+            if chromatic:
+                n.pitch = max(0, min(127, n.pitch + direction))
+                continue
+            beyond = [m for m in ladder if (m > n.pitch if direction > 0 else m < n.pitch)]
+            if beyond:
+                n.pitch = min(beyond) if direction > 0 else max(beyond)
+        st.after_edit()
+        if str(st.settings.value("hear_clicks", "true")).lower() != "false":
+            st.audition(notes[0].pitch, notes[0].vel)
 
     # ---- keys
     def handle(self, event: QKeyEvent):
@@ -208,10 +223,12 @@ class ScoreKeys(QObject):
             st.transpose_selected(12)
         elif key == K.Key_Down and ctrl:
             st.transpose_selected(-12)
+        elif key in (K.Key_Up, K.Key_Down) and mods & Qt.KeyboardModifier.AltModifier:
+            self._chord(1 if key == K.Key_Up else -1, shift)
         elif key == K.Key_Up:
-            self._chord(1, shift)
+            self._step_pitch(1, shift)
         elif key == K.Key_Down:
-            self._chord(-1, shift)
+            self._step_pitch(-1, shift)
         elif key == K.Key_PageUp:
             self._bar_jump(-1)
         elif key == K.Key_PageDown:
@@ -228,12 +245,12 @@ class ScoreKeys(QObject):
                 st.statusBar().showMessage("Grabbed: arrows move the notes, Enter / G / Esc drops them." if self.grab else "Dropped.", 3000)
         elif key in (K.Key_Return, K.Key_Enter) and self.grab:
             self.grab = False
-        elif key == K.Key_Space:
-            st.toggle_play()
+        elif key == K.Key_Space or key == K.Key_N:
+            self._write_next()
         elif key in (K.Key_Return, K.Key_Enter):
             st.step_play(1)
-        elif key == K.Key_N:
-            self._write_next()
+        elif key == K.Key_P:
+            st.toggle_play()
         elif key in (K.Key_Delete, K.Key_Backspace):
             notes = st.selected_notes()
             if notes:

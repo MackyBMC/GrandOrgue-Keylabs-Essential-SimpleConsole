@@ -20,8 +20,8 @@ spacing:
   scrollbar_width: 12   # Scroll bar width (6..28 px)
 
 tables_columns:
-  row_height: 0   # Row height (0..48 px)
-  header_padding: 0   # Column header padding (0..16 px)
+  row_height: 6   # Row height (0..48 px)
+  header_padding: 6   # Column header padding (0..16 px)
   column_offset: 0   # Cell text offset (0..24 px)
   alternate_rows: true   # Alternating row colours
   alternate_tint: 6   # Row tint strength (1..30 %)

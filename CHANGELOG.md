@@ -35,6 +35,12 @@
 - Stave Station: keyboard mode (Ctrl+K): arrows walk the notes and chords, Shift extends, G grabs, letters set the note name, N writes the next note, ? lists the keys.
 - GrandOrgue: File > GrandOrgue - start it with the bridge (config launch_grandorgue, default on), restart it when another organ is chosen (relaunch_grandorgue_on_change), or restart it now.
 - Key tips: hold Shift, Ctrl or Alt for about half a second and a card lists what that key does here (the keyboard-mode keys included); Alt also puts letter badges on the tools. View > Show key tips turns it off.
+- Keyboard modes (Ctrl+K) are now step entry, in the roll and the Stave Station: Space confirms the selected note(s) and adds the next one (a copy, same pitch and length); Up / Down change the selected note's pitch (in the stave: the next note of the key, Shift a semitone), the roll's Left / Right nudge it; P plays.
+- Panels: every dockable panel now has a thin (2 px, 3 px floating) accent frame, a grip-dot handle and a detach button on its title bar; the frame and title light up when the mouse is on the title bar. View > Show detach cues and frames on panels turns it off.
+- Panels: the frame has a single black 1 px line outside the accent (3 px in all).
+- Panels: View > Panel frame offers the LCD frame (grey margin, accent line, darker panel, corner extender while floating) for every dockable panel, besides the thin outline.
+- Panels: View > Panel frame > Accent colour switches the frames, grip dots and lines between the theme accent and a neutral colour (the LCD look), for both frame styles.
+- Panels: dragging a panel (the mixer into the piano roll's bottom slot) no longer restyles it on every mouse enter / leave, which could freeze the app; docking and tabbing are always on and the side columns own the corners, so panels can go in every slot and stack more than two.
 - Open MIDI / take: Browse... starts in the folder you last opened a file from again (main window, Stave Station and Piano Roll).
 - Faster start: setter files are parsed once with libyaml (when installed) and kept until they change, and the setter-folder damage scan is skipped while the folder is unchanged; the Stave Station opens quicker.
 - Stave Station: the engraving process is started and warmed up in the background when the editor is built, so the first score appears sooner (first engrave 0.45 s -> 0.1 s in the test).

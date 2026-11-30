@@ -513,7 +513,7 @@ class RollWindow(QMainWindow):
         return key_editor.TIPS.get(modifier, []) if self.stave.key_editor.on else []
 
     def _space(self):
-        """Space plays / stops; in keyboard edit mode it writes a note at the cursor instead (P plays)."""
+        """Space plays / stops; in keyboard edit mode it confirms the note and adds the next one instead (P plays)."""
         if self.stave.key_editor.on:
             self.stave.key_editor.write_note()
         else:

@@ -6,6 +6,7 @@
 Requires:  pip install -r requirements.txt -r requirements-build.txt     (+ a C compiler: MSVC / MinGW on Windows, gcc on Linux, Xcode tools on macOS)
 CHANGELOG
 2026-11-29  Build includes score_keys (v2.0.9-102).
+2026-11-29  Build includes dock_cues, dock_helper (v2.0.9-106).
 2026-11-29  Build includes key_tips (v2.0.9-104).
 2026-11-29  Build includes key_editor (v2.0.9-101).
 2026-11-29  Build includes pitch_spin.
@@ -37,7 +38,7 @@ args = [
     # the program imports its stave-editor modules by bare name: tell Nuitka about them
     "--include-package=keylab_bridge",
     "--include-package=gui",
-    *[f"--include-module={m}" for m in ("translations", "cursor_theme", "key_tips", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
+    *[f"--include-module={m}" for m in ("translations", "cursor_theme", "key_tips", "dock_cues", "dock_helper", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
                                         "core", "render", "engrave_job", "chrome", "roll_window", "track_panel", "quant_tools", "midi_stave", "project", "sessionmeta", "score_widgets", "roll_widgets", "stave_dialogs", "tool_cursors", "pitch_spin", "key_editor", "score_keys", "layouts", "layout_editor", "solfa_entry", "stave_station", "tempo_control", "lcd_float", "transport_widget", "audio_tap")],
     "--include-package=music21", "--include-package-data=music21",
     "--include-package=verovio", "--include-package-data=verovio",

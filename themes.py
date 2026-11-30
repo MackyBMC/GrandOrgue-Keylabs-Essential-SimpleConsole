@@ -12,6 +12,9 @@ Settings (family, accent override, radius, density, font size, Qt style, icons) 
 "KeyLabGrandOrgue / Appearance" and shared by all windows.
 
 CHANGELOG
+2026-11-30  Docking fix (v2.0.9-110): the hot-state border rules are gone (the frame is painted by dock_helper).
+2026-11-29  Frame colour toggle (v2.0.9-109): neutral floating border when the accent colour is off.
+2026-11-29  Detach cues (v2.0.9-106): panel frames: 2 px accent-tinted border, 3 px accent while floating, accent on hover.
 2026-11-25  All metrics come from gui_metrics.py (gui_metrics.yaml): the style sheet gets one extra fragment for every value that differs from its default; fonts and runtime options are applied in apply().
 2026-11-24  GUI layout metrics are loaded from config.yaml and applied to frame, padding, and spacing values.
 2026-11-23  The floating LCD colour schemes (Amber, Green, Ice blue, Red, Grey-green) are also app themes ("LCD ...").
@@ -266,8 +269,11 @@ def stylesheet(st=None, mode=None):
         QToolBar {{ background: {alt}; border: {frame}px solid {soft}; border-radius: {r + 2}px; spacing: {spacing}px; padding: {pad}px; }}
         QToolBar::handle {{ background: {soft}; width: 6px; height: 6px; margin: 4px; border-radius: 3px; }}
         QToolBar::separator {{ background: {soft}; width: 1px; height: 1px; margin: 5px; }}
-        QDockWidget {{ border: {frame}px solid {soft}; }}
-        QDockWidget::title {{ background: {alt}; padding: {S(d_title)}px {S(6)}px; border-bottom: 1px solid {soft}; }}
+        QDockWidget {{ border: 2px solid {_mix(accent, win, 0.7)}; }}
+        QDockWidget:floating {{ border: 3px solid {accent}; }}
+        QDockWidget[plain="true"]:floating {{ border: 3px solid {_mix(border, text, 0.4)}; }}
+        QDockWidget[lcd="true"], QDockWidget[lcd="true"]:floating {{ border: none; }}
+        QDockWidget::title {{ background: {alt}; padding: {S(d_title)}px {S(6)}px; border-bottom: 2px solid {_mix(accent, win, 0.7)}; }}
         QStatusBar {{ background: {alt}; border-top: 1px solid {soft}; }}
         QSplitter::handle {{ background: {soft}; }}
         QMainWindow::separator {{ background: {soft}; width: {S(3)}px; height: {S(3)}px; }}
