@@ -20,3 +20,40 @@ Files changed:
 - tools/patch_workflow.py
 Details: Patch applied successfully.
 
+[2026-12-01T00:27:12+02:00]
+Outcome: FAILED
+Last patch run: v2.0.9-114-patch-task-autofetch.patch
+Files changed:
+- .vscode/tasks.json
+- CHANGELOG.md
+- patch.log
+- tools/patch_workflow.py
+Details: Patch is not applicable: v2.0.9-114-patch-task-autofetch.patch
+error: patch failed: .vscode/tasks.json:15
+error: .vscode/tasks.json: patch does not apply
+
+[2026-12-01T00:32:08+02:00]
+Outcome: SUCCESS
+Last patch run: v2.0.9-114-patch-task-autofetch.patch
+Files changed:
+- CHANGELOG.md
+- patch.log
+- tools/patch_workflow.py
+Details: Patch applied successfully.
+
+[2026-12-01T00:33:31+02:00]
+Outcome: SUCCESS
+Last patch run: v2.0.9-115-task1-no-prompt.patch
+Files changed:
+- .vscode/tasks.json
+- patch.log
+Details: Patch applied successfully.
+
+[2026-12-01T00:34:23+02:00]
+Outcome: SUCCESS
+Last patch run: v2.0.9-116-patch-task-colours.patch
+Files changed:
+- patch.log
+- tools/patch_workflow.py
+Details: Patch applied successfully.
+

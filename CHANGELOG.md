@@ -4,6 +4,7 @@
 
 ### New
 - Internal: VS Code Task 1 now names the latest applied patch (confirmed from the patch files, git and the companion note) and applies the next documented one with `auto`; Task 12 derives the release version from that patch number (above 99 it becomes the next minor version, X.1.0). Each Task 1 run is appended to patch.log.
+- Internal: Task 1 no longer asks for a patch name first: it finds the next patch in your Downloads folder (or the folders in tools/patch_sources.txt), shows it and waits for Enter to apply, a number / name to use another, or q; the patch and its note are copied into the repo.
 - Note ranges (stave splits, pedal range, Shape MIDI timing from / to, custom layout ranges) show a number and its letter, e.g. "48 (C3)", and accept either when typed: 48, c3, F#4, db2.
 - View > Mouse cursors...: drawn cursors for the whole app (pointer, resize in every direction, move, grab / dragging, cross, not allowed) with a choice of size (16-32 px), colours and an on / off switch; the Stave Station and Piano Roll tools use the same settings.
 - Appearance: a Background colour for the light, dark and high-contrast modes - ready-made colour profiles per mode, a colour wheel (also used by the accent's Custom...), and Theme default to go back. Fields, alternate rows, borders and text follow the chosen background so it stays readable.
