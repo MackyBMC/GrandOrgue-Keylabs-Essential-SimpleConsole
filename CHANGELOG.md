@@ -3,8 +3,10 @@
 ## 2.0.9-98 (2026-11-29)
 
 ### New
+- Internal: VS Code Task 1 now names the latest applied patch (confirmed from the patch files, git and the companion note) and applies the next documented one with `auto`; Task 12 derives the release version from that patch number (above 99 it becomes the next minor version, X.1.0). Each Task 1 run is appended to patch.log.
 - Note ranges (stave splits, pedal range, Shape MIDI timing from / to, custom layout ranges) show a number and its letter, e.g. "48 (C3)", and accept either when typed: 48, c3, F#4, db2.
 - View > Mouse cursors...: drawn cursors for the whole app (pointer, resize in every direction, move, grab / dragging, cross, not allowed) with a choice of size (16-32 px), colours and an on / off switch; the Stave Station and Piano Roll tools use the same settings.
+- Appearance: a Background colour for the light, dark and high-contrast modes - ready-made colour profiles per mode, a colour wheel (also used by the accent's Custom...), and Theme default to go back. Fields, alternate rows, borders and text follow the chosen background so it stays readable.
 - Piano roll View > Faded notes: opacity 10-80 % and one colour for every faded note (track colours, grey, or your own); View > Show only the quantised notes (view only).
 - Sol-fa entry: doh defaults to the file's own key (MIDI key signature, else the key found for the score) and the sol-fa staves print the doh chosen in the entry window.
 - Sol-fa entry: the typed voices now print on the layout's sol-fa staves (not on the organ staves), and Doh starts from the detected key.

@@ -3,6 +3,7 @@
 Opens from the console (Appearance button) and the stave editor (View > Appearance...). Every change applies live to all windows.
 
 CHANGELOG
+2026-12-01  Background colour row (v2.0.9-112): colour profiles per mode, a colour wheel (colour_wheel.py), reset; the accent's Custom... also uses the wheel.
 2026-11-25  The Layout tab is replaced by Studio (themes_studio.py): all GUI metrics, live preview, GPU / performance profile, saved to gui_metrics.yaml.
 2026-11-24  Appearance dialog includes a live Layout tab with spacing, frame, margin, and column controls.
 2026-10-25  New.
@@ -10,11 +11,11 @@ CHANGELOG
 import importlib
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QFormLayout, QGridLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSlider, QSpinBox,
                                QStyleFactory, QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
+import colour_wheel
 import themes
 
 TB_STYLES = {"Icons only": Qt.ToolButtonStyle.ToolButtonIconOnly, "Text beside icon": Qt.ToolButtonStyle.ToolButtonTextBesideIcon,
@@ -80,6 +81,11 @@ class AppearanceDialog(QDialog):
         custom.clicked.connect(self._pick_accent)
         grid.addWidget(custom, 1, 0, 1, 2)
         form.addRow("Accent colour", grid)
+        self.bg_host = QWidget()
+        self.bg_grid = QGridLayout(self.bg_host)
+        self.bg_grid.setContentsMargins(0, 0, 0, 0)
+        form.addRow("Background colour", self.bg_host)
+        self._fill_backgrounds()
         self.style_box = QComboBox()
         self.style_box.addItems(QStyleFactory.keys())
         self.style_box.setCurrentText(st["style"] if st["style"] in QStyleFactory.keys() else "Fusion")
@@ -162,6 +168,7 @@ class AppearanceDialog(QDialog):
 
         for w in (self.family, self.mode, self.style_box, self.density):
             w.currentIndexChanged.connect(self._theme_changed)
+        self.mode.currentIndexChanged.connect(lambda _i: self._fill_backgrounds())
         self.detailed.toggled.connect(self._theme_changed)
         self.radius.valueChanged.connect(self._theme_changed)
         self.font_scale_slider.sliderReleased.connect(self._theme_changed)
@@ -175,10 +182,61 @@ class AppearanceDialog(QDialog):
         themes.save(accent=colour)
         themes.apply()
 
+    def _live(self, key):
+        """Restyle the app while the wheel is dragged (saved like the final choice; Cancel puts the old value back)."""
+        def run(colour):
+            themes.save(**{key: colour})
+            themes.apply()
+        return run
+
     def _pick_accent(self):
-        c = QColorDialog.getColor(QColor(themes.tokens()["accent"]), self, "Accent colour")
-        if c.isValid():
-            self._set_accent(c.name())
+        old = str(themes.state()["accent"])
+        c = colour_wheel.pick_colour(self, themes.tokens()["accent"], "Accent colour", self._live("accent"), lambda: self._set_accent(""))
+        if c is None:
+            self._set_accent(old)
+        elif c:
+            self._set_accent(c)
+
+    def _bg_key(self):
+        return "bg_" + str(self.mode.currentData())
+
+    def _set_background(self, colour):
+        themes.save(**{self._bg_key(): colour})
+        themes.apply()
+        self._fill_backgrounds()
+
+    def _pick_background(self):
+        key, old = self._bg_key(), themes.background(str(self.mode.currentData()))
+        c = colour_wheel.pick_colour(self, themes.tokens()["window"], "Background colour", self._live(key), lambda: self._set_background(""))
+        if c is None:
+            self._set_background(old)
+        elif c:
+            self._set_background(c)
+
+    def _fill_backgrounds(self):
+        """The profile swatches for the mode being shown (light, dark or high contrast) plus Theme default and the colour wheel."""
+        while self.bg_grid.count():
+            item = self.bg_grid.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
+        mode = str(self.mode.currentData())
+        current = themes.background(mode).lower()
+        default = QPushButton("Theme default")
+        default.clicked.connect(lambda: self._set_background(""))
+        self.bg_grid.addWidget(default, 0, 0, 1, 2)
+        for i, (name, colour) in enumerate(themes.BACKGROUNDS.get(mode, {}).items()):
+            b = QPushButton()
+            b.setFixedSize(30, 24)
+            b.setToolTip(f"{name}  {colour}")
+            edge = "#ff9a1f" if colour.lower() == current else "#808080"
+            b.setStyleSheet(f"QPushButton {{ background: {colour}; border: 2px solid {edge}; border-radius: 6px; }}"
+                            f"QPushButton:hover {{ border-color: white; }}")
+            b.clicked.connect(lambda _=False, c=colour: self._set_background(c))
+            self.bg_grid.addWidget(b, i // 5, 2 + i % 5)
+        wheel = QPushButton("Colour wheel...")
+        wheel.clicked.connect(self._pick_background)
+        self.bg_grid.addWidget(wheel, 1, 0, 1, 2)
 
     def _theme_changed(self, *_):
         themes.save(family=self.family.currentText(), mode=self.mode.currentData(), style=self.style_box.currentText(),

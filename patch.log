@@ -1,0 +1,22 @@
+# Patch application history; newest entry last.
+
+[2026-12-01T00:18:55+02:00]
+Outcome: SUCCESS
+Last patch run: v2.0.9-112-theme-background-colour.patch
+Files changed:
+- CHANGELOG.md
+- colour_wheel.py
+- packaging/nuitka_build.py
+- patch.log
+- themes.py
+- themes_ui.py
+Details: Patch applied successfully.
+
+[2026-12-01T00:22:24+02:00]
+Outcome: SUCCESS
+Last patch run: v2.0.9-113-patch-workflow-release-line.patch
+Files changed:
+- patch.log
+- tools/patch_workflow.py
+Details: Patch applied successfully.
+

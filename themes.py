@@ -12,6 +12,8 @@ Settings (family, accent override, radius, density, font size, Qt style, icons) 
 "KeyLabGrandOrgue / Appearance" and shared by all windows.
 
 CHANGELOG
+2026-12-01  Background colour (v2.0.9-112): bg_light / bg_dark / bg_contrast settings, BACKGROUNDS colour profiles per mode, with_background() derives the
+            field, alternate, border and text colours from the chosen background.
 2026-11-30  Docking fix (v2.0.9-110): the hot-state border rules are gone (the frame is painted by dock_helper).
 2026-11-29  Frame colour toggle (v2.0.9-109): neutral floating border when the accent colour is off.
 2026-11-29  Detach cues (v2.0.9-106): panel frames: 2 px accent-tinted border, 3 px accent while floating, accent on hover.
@@ -87,7 +89,16 @@ def add_lcd_families():
 CONTRAST = dict(window="#ffffff", base="#ffffff", alt="#f0f0f0", text="#000000", muted="#1a1a1a", border="#000000", accent="#004c9a")
 ACCENTS = {"Blue": "#3584e4", "Sky": "#3daee9", "Teal": "#14b8a6", "Green": "#30a46c", "Amber": "#e5a50a",
            "Orange": "#f97316", "Red": "#e5484d", "Pink": "#ec4899", "Purple": "#8b5cf6", "Slate": "#64748b"}
-DEFAULTS = dict(family="Console", mode="dark", accent="", radius=6, density=0, font=100, style="Fusion", detailed=True)
+# ready-made backgrounds per mode ("" is the theme's own); the Appearance dialog also offers a colour wheel
+BACKGROUNDS = {
+    "light": {"Daylight": "#ffffff", "Paper": "#fbfaf6", "Warm cream": "#f6efdc", "Sepia": "#efe3c8", "Sand": "#ece3d4", "Soft grey": "#e6e8ea",
+              "Cool blue-grey": "#e3eaf2", "Mint": "#e4f0ea", "Lavender": "#ece8f4", "Rose": "#f3e6e8"},
+    "dark": {"Charcoal": "#2b2b2b", "Graphite": "#1e2227", "Slate": "#263238", "Midnight": "#0e1420", "Navy": "#0f1b2d", "Deep teal": "#0f2528",
+             "Forest": "#11201a", "Plum": "#1d1626", "Espresso": "#241c17", "Black": "#000000"},
+    "contrast": {"White": "#ffffff", "Cream": "#fff8dc", "Light yellow": "#ffffcc", "Black": "#000000", "Dark blue": "#000033", "Dark green": "#001a00"},
+}
+DEFAULTS = dict(family="Console", mode="dark", accent="", radius=6, density=0, font=100, style="Fusion", detailed=True,
+                bg_light="", bg_dark="", bg_contrast="")
 
 
 class ThemeState(TypedDict):
@@ -99,6 +110,9 @@ class ThemeState(TypedDict):
     font: int
     style: str
     detailed: bool
+    bg_light: str
+    bg_dark: str
+    bg_contrast: str
 
 
 class _Bus(QObject):
@@ -161,7 +175,38 @@ def tokens(st=None, mode=None):
         t = dict(FAMILIES[st["family"]]["dark" if mode == "dark" else "light"])
     if st["accent"] and mode != "contrast":
         t["accent"] = st["accent"]
+    background = str(cast("dict[str, object]", st).get("bg_" + str(mode), "") or "")
+    if background and QColor(background).isValid():
+        t = with_background(t, background, str(mode))
     return t
+
+
+def background(mode):
+    """The saved background override for a mode ("" = the theme's own)."""
+    return str(cast("dict[str, object]", state()).get("bg_" + str(mode), "") or "")
+
+
+def with_background(t, background, mode="light"):
+    """The tokens with their window colour replaced; fields, alternate rows, borders and text follow it so the contrast stays usable."""
+    bg = QColor(background).name()
+    dark = QColor(bg).lightnessF() < 0.5
+    out = dict(t, window=bg)
+    text_dark = QColor(t["text"]).lightnessF() < 0.5
+    if dark and text_dark:
+        out["text"] = "#ffffff" if mode == "contrast" else "#e8eef1"
+    elif not dark and not text_dark:
+        out["text"] = "#000000" if mode == "contrast" else "#1c2733"
+    if mode == "contrast":
+        out.update(base=bg, alt=_mix(bg, out["text"], 0.08), border=out["text"], muted=out["text"])
+        if dark and QColor(out["accent"]).lightnessF() < 0.55:
+            out["accent"] = "#ffd400"
+        elif not dark and QColor(out["accent"]).lightnessF() > 0.45:
+            out["accent"] = "#004c9a"
+    elif dark:
+        out.update(base=_mix(bg, "#000000", 0.25), alt=_mix(bg, "#ffffff", 0.07), border=_mix(bg, "#ffffff", 0.28), muted=_mix(out["text"], bg, 0.35))
+    else:
+        out.update(base=_mix(bg, "#ffffff", 0.7), alt=_mix(bg, "#000000", 0.05), border=_mix(bg, "#000000", 0.22), muted=_mix(out["text"], bg, 0.35))
+    return out
 
 
 def _mix(a, b, t):
