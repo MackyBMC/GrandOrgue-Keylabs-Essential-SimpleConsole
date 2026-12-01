@@ -7,6 +7,7 @@ The live plot shows what has been played so far; when the take stops it opens in
 
 CHANGELOG
 2026-11-23  Open in roll goes through the main window (loads the take into the roll at once); the status shows what is playing or why playback did not start.
+2026-12-01  The option row and the button row wrap (FlowLayout), so the panel can be as narrow as its widest control (v2.0.9-117).
 2026-11-23  A plain widget with tight margins (no group box), so the dock around it wastes no space.
 2026-11-22  Selecting a take plots it in the area above the list (each channel / part in its own colour, play position); a finished take is selected automatically.
 2026-11-22  Count-in, Play / Stop of a listed take, no collapse box (the dock around it floats / resizes).
@@ -19,6 +20,7 @@ from typing import Any
 
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
+from flow_layout import FlowLayout
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -81,7 +83,7 @@ class LiveTakeView(QWidget):
         notes, length = self._preview_notes()
         if not notes or length <= 0:
             painter.setPen(self.palette().mid().color())
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+            painter.drawText(self.rect().adjusted(6, 0, -6, 0), int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
                              "Press Record: the notes you play appear here. Select a take below to look at it.")
             return
         pitches = [n[0] for n in notes]
@@ -164,7 +166,7 @@ class RecordCenter(QWidget):
         body.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.body)
 
-        row = QHBoxLayout()
+        row = FlowLayout(spacing=6)
         self.record_button = QPushButton("● Record")
         self.record_button.setMinimumHeight(30)
         self.record_button.clicked.connect(lambda: self.bridge.post_ui_event("record"))
@@ -184,15 +186,19 @@ class RecordCenter(QWidget):
             self.count_box.addItem(label, beats)
         self.count_box.setToolTip("Metronome clicks before the recording starts (4/4); the metronome returns to how it was")
         for label, widget in (("Input", self.input_box), ("Add to", self.target_box), ("Step", self.step_box), ("Count-in", self.count_box)):
-            row.addWidget(QLabel(label))
-            row.addWidget(widget)
+            pair = QWidget()                            # a label and its box wrap together
+            pair_row = QHBoxLayout(pair)
+            pair_row.setContentsMargins(0, 0, 0, 0)
+            pair_row.setSpacing(4)
+            pair_row.addWidget(QLabel(label))
+            pair_row.addWidget(widget)
+            row.addWidget(pair)
         self.rest_button = QPushButton("Rest")
         self.back_button = QPushButton("Back")
         self.rest_button.clicked.connect(lambda: self.bridge.post_ui_event("step_rest"))
         self.back_button.clicked.connect(lambda: self.bridge.post_ui_event("step_back"))
         row.addWidget(self.rest_button)
         row.addWidget(self.back_button)
-        row.addStretch(1)
         self.status = QLabel()
         row.addWidget(self.status)
         body.addLayout(row)
@@ -211,13 +217,12 @@ class RecordCenter(QWidget):
         self.tree.itemDoubleClicked.connect(lambda *_: self._open())
         self.tree.itemSelectionChanged.connect(lambda: self.view.set_preview(self._current()))
         body.addWidget(self.tree, 1)
-        buttons = QHBoxLayout()
+        buttons = FlowLayout(spacing=6)
         for text, handler in (("Open in roll", self._open), ("Play / Stop", self._play), ("Rename...", self._rename),
                               ("Delete", self._delete), ("Refresh", self.refresh_list)):
             button = QPushButton(text)
             button.clicked.connect(lambda checked=False, h=handler: h())
             buttons.addWidget(button)
-        buttons.addStretch(1)
         body.addLayout(buttons)
 
         self._signature = None

@@ -3,6 +3,7 @@
 Opens from the console (Appearance button) and the stave editor (View > Appearance...). Every change applies live to all windows.
 
 CHANGELOG
+2026-12-01  The colour wheel restyles the app once the wheel rests (not at every mouse move) (v2.0.9-117).
 2026-12-01  Background colour row (v2.0.9-112): colour profiles per mode, a colour wheel (colour_wheel.py), reset; the accent's Custom... also uses the wheel.
 2026-11-25  The Layout tab is replaced by Studio (themes_studio.py): all GUI metrics, live preview, GPU / performance profile, saved to gui_metrics.yaml.
 2026-11-24  Appearance dialog includes a live Layout tab with spacing, frame, margin, and column controls.
@@ -10,7 +11,7 @@ CHANGELOG
 """
 import importlib
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSlider, QSpinBox,
                                QStyleFactory, QTabWidget, QToolBar, QVBoxLayout, QWidget)
@@ -179,15 +180,34 @@ class AppearanceDialog(QDialog):
 
     # ---- theme
     def _set_accent(self, colour):
+        self._drop_live()
         themes.save(accent=colour)
         themes.apply()
 
     def _live(self, key):
-        """Restyle the app while the wheel is dragged (saved like the final choice; Cancel puts the old value back)."""
+        """Restyle the app while the wheel is dragged, once it rests (saved like the final choice; Cancel puts the old value back)."""
+        timer = getattr(self, "_live_timer", None)
+        if timer is None:
+            timer = self._live_timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._flush_live)
         def run(colour):
-            themes.save(**{key: colour})
-            themes.apply()
+            self._live_pending = (key, colour)
+            timer.start(160)
         return run
+
+    def _flush_live(self):
+        pending = getattr(self, "_live_pending", None)
+        self._live_pending = None
+        if pending:
+            themes.save(**{pending[0]: pending[1]})
+            themes.apply()
+
+    def _drop_live(self):
+        timer = getattr(self, "_live_timer", None)
+        if timer is not None:
+            timer.stop()
+        self._live_pending = None
 
     def _pick_accent(self):
         old = str(themes.state()["accent"])
@@ -201,6 +221,7 @@ class AppearanceDialog(QDialog):
         return "bg_" + str(self.mode.currentData())
 
     def _set_background(self, colour):
+        self._drop_live()
         themes.save(**{self._bg_key(): colour})
         themes.apply()
         self._fill_backgrounds()

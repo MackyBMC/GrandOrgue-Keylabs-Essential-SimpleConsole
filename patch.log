@@ -57,3 +57,29 @@ Files changed:
 - tools/patch_workflow.py
 Details: Patch applied successfully.
 
+[2026-12-01T08:50:53+02:00]
+Outcome: FAILED
+Last patch run: (no patch selected)
+Files changed:
+- patch.log
+Details: 'y' is not one of the waiting patches.
+
+[2026-12-01T08:51:42+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-01-fluid-panels-smooth-sliders.patch
+Files changed:
+- dock_cues.py
+- midi_stave/roll_window.py
+- patch.log
+- record_center.py
+- themes_ui.py
+Details: Patch applied successfully.
+
+[2026-12-01T08:52:13+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-02-changelog.patch
+Files changed:
+- CHANGELOG.md
+- patch.log
+Details: Patch applied successfully.
+

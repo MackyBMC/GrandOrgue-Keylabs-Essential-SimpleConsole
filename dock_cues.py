@@ -3,6 +3,7 @@ dock_helper.SlimTitle (grip dots = "drag me", a detach button, a close button wh
 coloured border around it (accent when it floats or the mouse is over it). Frames stay a few pixels wide.
 
 CHANGELOG
+2026-12-01  Every dock gets the same slim title (also after being re-parented by tiling) (v2.0.9-117).
 2026-11-30  Docking fix (v2.0.9-110): a dock is dressed once per setting (not on every Show), and the repolish is deferred.
 2026-11-29  Frame colour toggle (v2.0.9-109): set_accent() and the View > Panel frame > Accent colour toggle.
 2026-11-29  LCD panel frame (v2.0.9-108): dock_frame setting (outline | lcd): the LCD frame can wrap any dock's content; View > Panel frame.
@@ -140,10 +141,24 @@ def undecorate(dock):
                 outline.deleteLater()
 
 
+def _decorate_later(dock):
+    def run():
+        try:
+            if enabled():
+                decorate(dock)
+        except RuntimeError:                                     # the dock was deleted meanwhile
+            pass
+    QTimer.singleShot(0, run)
+
+
 class DockCues(QObject):
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Show and isinstance(obj, QDockWidget) and enabled():
-            decorate(obj)
+        if isinstance(obj, QDockWidget) and enabled():
+            kind = event.type()
+            if kind == QEvent.Type.Show:
+                decorate(obj)
+            elif kind in (QEvent.Type.ParentChange, QEvent.Type.Polish) and obj.titleBarWidget() is None:
+                _decorate_later(obj)                             # a dock moved into another window (tiling) or built late still gets the slim title
         return False
 
     def apply_all(self):

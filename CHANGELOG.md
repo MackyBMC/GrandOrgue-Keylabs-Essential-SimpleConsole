@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2.1.0 (2026-12-01)
-- (add the changes)
+- Piano roll Time and Keys sliders move smoothly (the roll is redrawn once the slider rests); every panel gets the same slim header with detach / close; the Record center's option and button rows wrap so the panel can be narrow; the colour wheel restyles the app once it rests.
 
 ## 2.0.9-98 (2026-11-29)
 

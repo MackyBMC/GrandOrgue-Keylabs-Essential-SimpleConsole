@@ -254,6 +254,11 @@ class RollWindow(QMainWindow):
         st.new_len.currentIndexChanged.connect(lambda _i: self._snap_changed() if self.snap_box.currentData() == -2 else None)
         bar.addSeparator()
         bar.addWidget(QLabel(" Time "))
+        self._zoom_timer = QTimer(self)                 # the roll is redrawn once the slider rests (not at every step of a drag)
+        self._zoom_timer.setSingleShot(True)
+        self._zoom_timer.timeout.connect(self._apply_zoom)
+        self._pending_pps: float | None = None
+        self._pending_row: int | None = None
         self.h_zoom = QSlider(Qt.Orientation.Horizontal)
         self.h_zoom.setRange(8, 600)
         self.h_zoom.setValue(int(st.roll.pps))
@@ -309,10 +314,24 @@ class RollWindow(QMainWindow):
         st.refresh_roll(keep_view=True)
 
     def _set_pps(self, value):
-        self.stave.roll.pps = float(value)
-        self.stave.refresh_roll(keep_view=True)
+        self._pending_pps = float(value)
+        self._zoom_timer.start(110)
 
     def _set_row(self, value):
+        self._pending_row = int(value)
+        self._zoom_timer.start(110)
+
+    def _apply_zoom(self):
+        pps, row = self._pending_pps, self._pending_row
+        self._pending_pps = self._pending_row = None
+        if pps is not None:
+            self.stave.roll.pps = pps
+            if row is None:
+                self.stave.refresh_roll(keep_view=True)
+        if row is not None:
+            self._apply_row(row)
+
+    def _apply_row(self, value):
         """Change the key height, keeping the pitch in the middle of the window where it was."""
         roll, M = self.stave.roll, self.M
         vbar = roll.verticalScrollBar()
