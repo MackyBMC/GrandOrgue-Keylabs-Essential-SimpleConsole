@@ -83,3 +83,15 @@ Files changed:
 - patch.log
 Details: Patch applied successfully.
 
+[2026-12-02T17:38:56+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-03-release-documentation.patch
+Files changed:
+- README.md
+- docs/README.md
+- docs/RELEASING.md
+- docs/WHATS_NEW.md
+- patch.log
+- workings/README.md
+Details: Patch applied successfully.
+

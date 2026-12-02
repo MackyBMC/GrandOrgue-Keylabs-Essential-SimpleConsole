@@ -21,11 +21,19 @@ The tool provides a custom GrandOrgue instrument configuration for the KeyLab,
 with the controls already mapped and a set of carefully selected, practical defaults. 
 In other words, you can load it and start playing without having to build the MIDI mappings yourself.
 
-## What's new in 2.0
+## Version 2 releases
 
-Version 2.0 turns the bridge into a small application. See [CHANGELOG.md](CHANGELOG.md) for the full list.
+Version 2.x turns the bridge into a small application. The latest published build is v2.1.0; see [What's New in 2.1.0](../docs/WHATS_NEW.md) for features in that frozen release and [CHANGELOG.md](../CHANGELOG.md) for later repository updates.
 
-- **Current platform releases:** Windows v2.0.1 is the supported stable release. Linux is being offered separately as an experimental prerelease; macOS is deferred until a later release after testing. Download only the package for your platform from the [GitHub Releases page](../../releases).
+### v2.1.0 release highlights
+
+- Keyboard editing and step entry in Piano Roll and Stave Station, with context key tips and improved note selection/audition.
+- Per-mode theme backgrounds, colour-wheel choices, configurable cursors, and flexible dock-panel frames and placement.
+- Optional GrandOrgue start/restart controls.
+
+These describe the published v2.1.0 tag only; later patches are tracked separately in `CHANGELOG.md`.
+
+- **Current platform release:** v2.1.0 is the latest published build. Windows is supported; Linux is experimental and unvalidated on real hardware; macOS is deferred. See the [v2.1.0 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0).
 - **Windows application and installer.** A compiled `KeyLabGrandOrgueBridge.exe` with a proper installer: *Standard* (program files separate, settings in `%APPDATA%\KeyLabGrandOrgue`) or *Portable* (everything in one folder you choose). No Python needed for end users.
 - **Your own GrandOrgue folder.** The installer asks where your GrandOrgue user folder is (Organs, Settings, Combinations) and checks for GrandOrgue and loopMIDI, with download links.
 - **Qt GUI** with global themes, icon packs, and remembered window positions and sizes.
@@ -129,9 +137,9 @@ default configuration therefore leaves MAIN with GrandOrgue, so keys, wheels and
 sustain continue to work. Pad presses require a MIDI splitter or MIDI service that
 supports shared input; the pad lights can still be driven by the bridge.
 
-## Installing 2.0
+## Installing v2.1.0
 
-Download `KeyLabGrandOrgueBridge-2.0.0-setup.exe` from the [latest release](../../releases/latest) and check it against `SHA256SUMS.txt`. The wizard asks:
+Download `KeyLabGrandOrgueBridge-2.1.0-setup.exe` from the [v2.1.0 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0) and check it against that release's `SHA256SUMS.txt`. The wizard asks:
 
 1. **Installation type:** *Standard* installs the program normally and keeps settings and takes in `%APPDATA%\KeyLabGrandOrgue`. *Portable* keeps program and settings together in the folder you pick (an empty `portable.flag` file is placed beside the exe).
 2. **GrandOrgue folder:** where your Organs / Settings / Combinations live. The default is `Documents\GrandOrgue`; choose another if you moved it. The choice is saved in `go_folder.txt`.

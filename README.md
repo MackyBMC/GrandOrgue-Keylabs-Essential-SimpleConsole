@@ -16,8 +16,8 @@ registration resources are tested.
 
 | Platform | Release | Status |
 |---|---|---|
-| Windows | [v2.0.9 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.0.9) | Supported; see the release notes for validation status |
-| Linux | [v2.0.9 experimental package](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.0.9) | Build is available for evaluation; MIDI routing and hardware have not been validated on a real Linux system |
+| Windows | [v2.1.0 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0) | Supported; installer and portable ZIP available |
+| Linux | [v2.1.0 experimental package](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0) | Evaluation only; MIDI routing and hardware are not validated on a real Linux system |
 | macOS | None yet | Deferred until a later release and testing |
 
 The Linux archive is experimental and is included alongside the stable Windows
@@ -127,7 +127,7 @@ between keyboard models or firmware versions; see
 
 ## Windows installation and setup
 
-Download the Windows installer from the [v2.0.9 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.0.9)
+Download the Windows installer from the [v2.1.0 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0)
 and verify it with that release's `SHA256SUMS.txt`. The installer offers:
 
 1. **Standard:** program files are installed separately; settings and takes live in
@@ -168,7 +168,7 @@ For a controller walkthrough, see the [KeyLab first-run tutorial](docs/KEYLAB_FI
 
 ## Linux evaluation notes
 
-The [v2.0.9 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.0.9)
+The [v2.1.0 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0)
 includes an experimental Linux standalone build, but it is not a tested Linux installation guide.
 GrandOrgue should be installed and working first. The bridge's `--list` option can
 show the MIDI port names visible to it; configure the port-name fragments in
@@ -238,9 +238,9 @@ Run `python keylab_go_bridge.py` from the repository. Useful options:
 If the LCD stays blank, try the other KeyLab output port with `--kl-out`. If pad
 presses do nothing, check that MAIN input sharing or splitting is configured.
 
-## What's new in 2.0.9
+## What's new in 2.1.0
 
-See [What's New in 2.0.9](docs/WHATS_NEW.md) for a summary of the session BPM and metronome sync, the verified setter tick and Status column, GrandOrgue-safe setter names with a names matrix, and the setter file repair, plus the 2.0.8 floating LCD, playback/tempo, score-follow, and pedal-navigation changes. The new MIDI/organ behavior still requires validation in the real application and on the target organ; see the release notes for verification status.
+The [v2.1.0 release](https://github.com/MackyBMC/GrandOrgue-Keylabs-Essential-SimpleConsole/releases/tag/v2.1.0) is an immutable snapshot. Its highlights include keyboard editing and step entry in Stave Station and Piano Roll, better note selection and audition, GrandOrgue launch controls, custom theme backgrounds, and dockable-panel styling and placement. See [What's New in 2.1.0](docs/WHATS_NEW.md) for the frozen release summary. Later patches are recorded in [CHANGELOG.md](CHANGELOG.md) and will appear in release-facing documentation when included in a future release.
 
 ## What's new in Version 2
 
@@ -270,7 +270,7 @@ Version 2 turns the bridge into a standalone desktop application:
 - Include Matplotlib in the Nuitka standalone build and derive installer version
   from the application's version metadata.
 
-The current `v2.0.9` release includes the new MIDI editing features and an
+The current `v2.1.0` release includes the release features summarized above and an
 experimental Linux package. Earlier Linux prereleases remain available in the
 release history. See [CHANGELOG.md](CHANGELOG.md) for details.
 
