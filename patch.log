@@ -95,3 +95,73 @@ Files changed:
 - workings/README.md
 Details: Patch applied successfully.
 
+[2026-12-03T07:46:22+02:00]
+Outcome: FAILED
+Last patch run: (no patch selected)
+Files changed:
+- patch.log
+Details: No patch after v2.1.1-03-release-documentation.patch found in: C:\Work\Github\GrandOrgue-Keylabs-Essential-SimpleConsole, C:\Users\bmche\Downloads
+
+[2026-12-03T07:46:47+02:00]
+Outcome: FAILED
+Last patch run: (no patch selected)
+Files changed:
+- patch.log
+Details: No patch after v2.1.1-03-release-documentation.patch found in: C:\Work\Github\GrandOrgue-Keylabs-Essential-SimpleConsole, C:\Users\bmche\Downloads
+
+[2026-12-03T07:48:02+02:00]
+Outcome: FAILED
+Last patch run: (no patch selected)
+Files changed:
+- patch.log
+Details: No patch after v2.1.1-03-release-documentation.patch found in: C:\Work\Github\GrandOrgue-Keylabs-Essential-SimpleConsole, C:\Users\bmche\Downloads
+
+[2026-12-03T07:49:50+02:00]
+Outcome: FAILED
+Last patch run: (no patch selected)
+Files changed:
+- patch.log
+Details: No patch after v2.1.1-03-release-documentation.patch found in: C:\Work\Github\GrandOrgue-Keylabs-Essential-SimpleConsole, C:\Users\bmche\Downloads
+
+[2026-12-03T07:52:29+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-04-keyboard-editing-rebuilt.patch
+Files changed:
+- CHANGELOG.md
+- midi_stave/key_editor.py
+- midi_stave/key_hud.py
+- midi_stave/midi_stave.py
+- midi_stave/score_keys.py
+- packaging/nuitka_build.py
+- patch.log
+Details: Patch applied successfully.
+
+[2026-12-03T09:15:13+02:00]
+Outcome: FAILED
+Last patch run: v2.1.1-06-key-engrave-pause.patch
+Files changed:
+- midi_stave/midi_stave.py
+- patch.log
+Details: Patch is not applicable: v2.1.1-06-key-engrave-pause.patch
+error: patch failed: midi_stave/midi_stave.py:1
+error: midi_stave/midi_stave.py: patch does not apply
+
+[2026-12-03T09:15:51+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-05-keyboard-latency.patch
+Files changed:
+- CHANGELOG.md
+- midi_stave/key_editor.py
+- midi_stave/midi_stave.py
+- midi_stave/score_keys.py
+- patch.log
+Details: Patch applied successfully.
+
+[2026-12-03T09:46:31+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-06-key-engrave-pause.patch
+Files changed:
+- midi_stave/midi_stave.py
+- patch.log
+Details: Patch applied successfully.
+

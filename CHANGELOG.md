@@ -2,6 +2,8 @@
 
 ## 2.1.0 (2026-12-01)
 - Piano roll Time and Keys sliders move smoothly (the roll is redrawn once the slider rests); every panel gets the same slim header with detach / close; the Record center's option and button rows wrap so the panel can be narrow; the colour wheel restyles the app once it rests.
+- Keyboard editing (Ctrl+K) rebuilt in the piano roll and the Stave Station: a status bar shows EDIT / GRAB, bar and beat, pitch, length and the chord under the cursor; the arrows always move the cursor (only after G do they move notes); Space writes a note and steps on, Enter writes or removes a chord note, 3 5 7 8 add an interval; in the score a chord is one stop, Shift+Space and 3 5 7 8 add a tone, and the keys keep working after the score is engraved again.
+- Keyboard editing: the score is engraved once when the keys pause instead of after every key, the autosave waits while you type, and the status bar says whether the score is updating.
 
 ## 2.0.9-98 (2026-11-29)
 

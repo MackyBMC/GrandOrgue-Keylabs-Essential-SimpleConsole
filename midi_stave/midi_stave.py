@@ -1,5 +1,8 @@
 """
 CHANGELOG
+2026-12-03  Keyboard latency (v2.1.1-06): the pause before engraving is 400 ms (setting key_engrave_ms, 150-3000) instead of 700.
+2026-12-03  Keyboard latency (v2.1.1-05): while a keyboard edit mode is on, changed() waits 700 ms of quiet before engraving (once per burst of keys) and
+            autosaves after 8 s; engrave_chip() / refresh_key_bars() tell the key bars whether the score is updating.
 2026-11-29  Key tips (v2.0.9-104): key_tips() / key_tip_badges() for the key-tips card.
 2026-11-29  Score keyboard mode (v2.0.9-102): Stave owns a ScoreKeys (score_keys.py), Ctrl+K toggles it.
 2026-11-29  Keyboard editing (v2.0.9-101): Stave owns a KeyEditor (key_editor.py); add_note_at takes an optional length in beats.
@@ -2876,6 +2879,20 @@ class Stave(QMainWindow):
             self._held_roll = False
             self.refresh_roll(keep_view=True)
 
+    def keys_active(self):
+        return self.key_editor.on or self.score_keys.on
+
+    def engrave_chip(self):
+        """The score's state for the keyboard-mode status bars: engraving takes seconds, the roll and the bar answer at once."""
+        if self.job_running or self.timer.isActive():
+            return "<span style='color:#ff8a3d'>score updating...</span>"
+        return "<span style='color:#6fcf97'>score up to date</span>"
+
+    def refresh_key_bars(self):
+        for editor in (self.key_editor, self.score_keys):
+            if editor.on:
+                editor.hud_update()
+
     def changed(self, *_, delay=250):
         if not self.notes:
             return
@@ -2884,9 +2901,18 @@ class Stave(QMainWindow):
         if self.playing():
             self._held_change = delay if isinstance(delay, int) else 250
             return
-        self.timer.start(delay if isinstance(delay, int) else 250)
+        delay = delay if isinstance(delay, int) else 250
+        typing = self.keys_active()
+        if typing:
+            try:
+                quiet = max(150, min(3000, int(str(self.settings.value("key_engrave_ms", 400)))))
+            except ValueError:
+                quiet = 400
+            delay = max(delay, quiet)                       # keyboard editing: engrave once, when the keys pause (not after every key)
+        self.timer.start(delay)
         if self.project_path and not self._restoring:
-            self.project_timer.start(1500)                  # autosave the project a moment after the last change
+            self.project_timer.start(8000 if typing else 1500)       # autosave the project a moment after the last change
+        QTimer.singleShot(0, self.refresh_key_bars)
 
     def rebuild(self):
         if not self.notes:
@@ -2915,6 +2941,7 @@ class Stave(QMainWindow):
     def start_job(self):
         generation = self.generation
         self.job_dirty = False
+        QTimer.singleShot(0, self.refresh_key_bars)
         params = self.params()
         barmap = core.BarMap(list(self.barmap.anchors), list(self.barmap.beats))
         notes = list(self.notes)
@@ -2978,6 +3005,7 @@ class Stave(QMainWindow):
 
     def _on_result(self, generation, result):
         self.job_running = False
+        QTimer.singleShot(0, self.refresh_key_bars)
         if self.job_dirty:
             self.start_job()                               # edits arrived while engraving: go again with the newest state
         if generation != self.generation:
@@ -3036,6 +3064,7 @@ class Stave(QMainWindow):
             self.stave_bands = []
         self.mark_score()
         self.preview.verticalScrollBar().setValue(scroll)
+        self.score_keys.regain_focus()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

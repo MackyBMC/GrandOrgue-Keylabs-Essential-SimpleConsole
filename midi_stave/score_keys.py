@@ -1,29 +1,37 @@
-"""Keyboard editing for the engraved score (Stave Station): walk from note to note, select, move, write, without the mouse.
+"""Keyboard editing for the engraved score (Stave Station): walk from chord to chord, select, move, write, without the mouse.
 
 CHANGELOG
-2026-11-29  Step entry (v2.0.9-105): Space (or N) confirms the selected note(s) and writes a copy after them; Up / Down step the selection through the key (Shift: semitone), Alt+Up / Down walk a chord, P plays.
-2026-11-29  Key tips (v2.0.9-104): TIPS rows for the hold-a-modifier card.
-2026-11-29  New (v2.0.9-102): ScoreKeys - keyboard edit mode for the score (Ctrl+K in the Stave editor): Left/Right walk the notes, Up/Down
-            walk a chord, Shift extends the selection, G grabs, letters set the note name, N writes the next note, ? lists the keys.
+2026-12-03  Latency (v2.1.1-05): the bar says "score updating..." / "score up to date" (the score is engraved once when the keys pause).
+2026-12-03  Rewritten (v2.1.1-04): the caret is a TIME POSITION (every note that starts there is one chord); Left / Right walk positions, so a chord is
+            one stop (it used to be walked note by note, interleaved); Up / Down move the whole chord; Alt+Up / Down narrow to one tone and walk the chord;
+            Space copies the chord forward; Shift+Space and 3 5 7 8 add a tone above (in the key); a letter renames ONE selected note, or adds that note to
+            a chord; the status bar (key_hud) shows SCORE EDIT / GRAB, bar and beat, the chord, and the keys that matter; the keyboard focus is restored when
+            the page is engraved again (it was lost - the keys looked dead after every edit).
+2026-11-29  Step entry (v2.0.9-105); Key tips (v2.0.9-104); New (v2.0.9-102).
 
 Same idea as the roll's key_editor.KeyEditor, but the "cursor" is the selection itself (the engraved heads cannot hold a free cursor).
 Needs from the Stave: notes, hidden_tracks, sel_notes, barmap, roll.apply_selection(), mark_score(), selected_notes(), nudge(),
-transpose_selected(), add_note_at(), delete_notes(), scroll_to_bar(), audition(), key_editor (resize / louder), preview.
+transpose_selected(), delete_notes(), scroll_to_bar(), audition(), key_editor (copy_forward / length / louder / _new_note), preview.
 """
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QLabel
 
+import key_hud
+import pitch_spin
+
 KEYS = [
-    ("Left / Right", "previous / next note (Shift: extend the selection)"),
-    ("Up / Down", "the selected note(s) to the next note of the key (Shift: a semitone) - you hear it;  Alt+Up/Down walk a chord"),
+    ("Left / Right", "previous / next chord or note (Shift: extend the selection)"),
+    ("Up / Down", "the selected chord / note to the next note of the key (Shift: a semitone) - you hear it"),
+    ("Alt+Up / Down", "narrow to ONE tone of the chord and walk it up / down;  Left / Right widen to the whole chord again"),
+    ("Space  (or N)", "confirm and write the next one: a copy after it, same pitch(es) and length"),
+    ("Shift+Space   3 5 7 8", "add a third (or 3 / 5 / 7 / 8 above) to the chord, in the key"),
+    ("A - G", "ONE note selected: set its name (nearest octave, Shift = sharp);  a chord selected: add that note to the chord"),
+    (".   ,", "semitone up / down;   >  <  octave up / down"),
     ("PgUp / PgDn", "first note of the previous / next bar"),
     ("Home / End", "first / last note"),
-    ("A - G", "set the note name (nearest octave); Shift+letter = sharp"),
-    (".   ,", "semitone up / down;   >  <  octave up / down"),
-    ("G", "grab: arrows move the selection, G / Esc drops it"),
-    ("Space  (or N)", "confirm the note and add the next one: a copy after it, same pitch and length"),
-    ("[   ]", "shorter / longer by one grid step"),
+    ("G", "grab: arrows move the selection, G / Enter / Esc drops it"),
+    ("[   ]", "shorter / longer by one grid step (the selection)"),
     ("+   -", "louder / softer"),
     ("Delete", "delete the selection"),
     ("Enter / P", "hear the selection (step play) / play and stop"),
@@ -31,13 +39,15 @@ KEYS = [
     ("Ctrl+K   ?", "turn the mode on / off;  this list"),
 ]
 LETTERS = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
+INTERVALS = {"3": 2, "5": 4, "7": 6, "8": 7}
+SAME = 0.03                                     # seconds: notes starting this close are one chord
 
 
 TIPS = {
-    "shift": [("Shift + Left / Right", "extend the selection along the notes"), ("Shift + Up / Down", "raise / lower by a semitone"),
-              ("Shift + A - G", "set the note name as a sharp")],
+    "shift": [("Shift + Left / Right", "extend the selection along the chords"), ("Shift + Up / Down", "raise / lower by a semitone"),
+              ("Shift + Space", "add a third to the chord"), ("Shift + A - G", "set the note name as a sharp")],
     "ctrl": [("Ctrl + Up / Down", "move the selection an octave"), ("Ctrl + K", "leave score keyboard mode")],
-    "alt": [("Alt + Up / Down", "walk to the note above / below in the chord")],
+    "alt": [("Alt + Up / Down", "narrow to one tone and walk the chord")],
 }
 
 
@@ -47,9 +57,11 @@ class ScoreKeys(QObject):
         self.st = stave
         self.on = False
         self.grab = False
-        self.anchor = None             # id of the note a Shift-selection started from
-        self.cur = None                # the note the keys are "on"
+        self.anchor = None             # start time of the position a Shift-selection started from
+        self.pos = None                # the start time (seconds) the keys are "on"
         self.help = None
+        self.hud = None
+        self.last = ""
         stave.preview.installEventFilter(self)
 
     def wants(self, event: QKeyEvent):
@@ -77,26 +89,57 @@ class ScoreKeys(QObject):
         st = self.st
         if on:
             notes = st.selected_notes()
-            self.cur = notes[0] if notes else (self._ordered()[0] if self._ordered() else None)
-            st.statusBar().showMessage("Score keyboard mode: arrows walk the notes, ? lists the keys, Esc leaves.")
-            if self.cur is not None and not notes:
-                self._show([self.cur])
+            order = self._positions()
+            self.pos = notes[0].start if notes else (order[0] if order else None)
+            self.last = "score edit on"
+            st.statusBar().showMessage("Score keyboard mode: arrows walk the chords, ? lists the keys, Esc leaves.")
+            if self.pos is not None and not notes:
+                self._show(self._group(self.pos), hear=False)
             self._focus()
+            self.hud_update()
             if str(st.settings.value("scorekeys_help_seen", "")) != "1":
                 st.settings.setValue("scorekeys_help_seen", "1")
                 self.show_help(True)
         else:
             self.show_help(False)
+            if self.hud is not None:
+                self.hud.hide()
             st.statusBar().showMessage("Score keyboard mode off.", 2000)
 
     def _focus(self):
         pages = self.st.page_widgets
         (pages[0] if pages else self.st.preview).setFocus()
 
+    def regain_focus(self):
+        """The pages were engraved again (an edit): the old page - and the keyboard focus with it - is gone, so take the focus back and redraw the bar."""
+        if self.on:
+            QTimer.singleShot(0, self._after_layout)
+
+    def _after_layout(self):
+        if self.on:
+            self._focus()
+            self.hud_update()
+
     # ---- helpers
-    def _ordered(self):
+    def _visible(self):
         hidden = self.st.hidden_tracks
-        return sorted((n for n in self.st.notes if (n.track, n.ch) not in hidden), key=lambda n: (n.start, n.pitch))
+        return [n for n in self.st.notes if (n.track, n.ch) not in hidden]
+
+    def _positions(self):
+        """The start times (seconds) where something begins, one per chord."""
+        out = []
+        for start in sorted(n.start for n in self._visible()):
+            if not out or start - out[-1] > SAME:
+                out.append(start)
+        return out
+
+    def _group(self, pos):
+        return sorted((n for n in self._visible() if abs(n.start - pos) <= SAME), key=lambda n: n.pitch)
+
+    def _nearest_index(self, order):
+        if self.pos is None:
+            return 0
+        return min(range(len(order)), key=lambda i: abs(order[i] - self.pos))
 
     def _show(self, notes, hear=True):
         st = self.st
@@ -104,85 +147,145 @@ class ScoreKeys(QObject):
         st.roll.apply_selection(st.sel_notes)
         st.mark_score()
         if notes:
-            n = notes[-1] if self.anchor is not None else notes[0]
-            if hear and str(st.settings.value("hear_clicks", "true")).lower() != "false":
-                st.audition(n.pitch, n.vel)
+            self.pos = notes[0].start
+            n = notes[-1]
+            if hear:
+                self._hear(n)
             try:
                 st.scroll_to_bar(st.barmap.bar_of_beat(st.barmap.sec_to_beat(n.start)))
             except Exception:
                 pass
+        self.hud_update()
 
-    def _goto(self, note, extend):
-        order = self._ordered()
-        if note is None or not order:
-            return
-        if extend:
-            if self.anchor is None:
-                self.anchor = id(self.cur) if self.cur is not None else id(note)
-            ids = [id(n) for n in order]
-            a = ids.index(self.anchor) if self.anchor in ids else order.index(note)
-            b = order.index(note)
-            self.cur = note
-            self._show(order[min(a, b):max(a, b) + 1])
-        else:
-            self.anchor, self.cur = None, note
-            self._show([note])
+    def _hear(self, note):
+        if str(self.st.settings.value("hear_clicks", "true")).lower() != "false":
+            self.st.audition(note.pitch, note.vel)
 
-    def _step(self, delta, extend):
-        order = self._ordered()
+    def _goto(self, index, extend):
+        order = self._positions()
         if not order:
             return
-        i = order.index(self.cur) if self.cur in order else (0 if delta > 0 else len(order) - 1)
-        self._goto(order[max(0, min(len(order) - 1, i + delta))], extend)
+        index = max(0, min(len(order) - 1, index))
+        if extend:
+            if self.anchor is None:
+                self.anchor = self.pos if self.pos is not None else order[index]
+            a = min(range(len(order)), key=lambda i: abs(order[i] - self.anchor))
+            lo, hi = sorted((a, index))
+            notes = [n for k in range(lo, hi + 1) for n in self._group(order[k])]
+        else:
+            self.anchor = None
+            notes = self._group(order[index])
+        self._show(notes)
+        self.pos = order[index]
 
-    def _chord(self, direction, extend):
-        cur = self.cur
-        if cur is None:
+    def _step(self, delta, extend):
+        order = self._positions()
+        if order:
+            self._goto(self._nearest_index(order) + delta, extend)
+
+    def _tone(self, direction):
+        """Alt+Up / Down: narrow to one tone of the chord (the top / bottom one first), then walk it."""
+        sel = self.st.selected_notes()
+        if self.pos is None:
             return
-        same = [n for n in self._ordered() if abs(n.start - cur.start) < 0.03 and n is not cur]
-        cand = [n for n in same if (n.pitch > cur.pitch if direction > 0 else n.pitch < cur.pitch)]
-        if cand:
-            self._goto(min(cand, key=lambda n: abs(n.pitch - cur.pitch)), extend)
+        group = self._group(self.pos)
+        if not group:
+            return
+        if len(sel) != 1:
+            pick = group[-1] if direction > 0 else group[0]
+        else:
+            ordered = [n for n in group if n is not sel[0]]
+            above = [n for n in ordered if (n.pitch > sel[0].pitch if direction > 0 else n.pitch < sel[0].pitch)]
+            pick = (min(above, key=lambda n: n.pitch) if direction > 0 else max(above, key=lambda n: n.pitch)) if above else sel[0]
+        self._show([pick])
+        self.last = f"one tone: {pitch_spin.note_name(pick.pitch)}"
+        self.hud_update()
 
     def _bar_jump(self, direction):
-        bm, order = self.st.barmap, self._ordered()
-        if not order or self.cur is None:
+        bm, order = self.st.barmap, self._positions()
+        if not order:
             return
-        bar = bm.bar_of_beat(bm.sec_to_beat(self.cur.start))
+        bar = bm.bar_of_beat(bm.sec_to_beat(order[self._nearest_index(order)]))
         target = max(0, bar + direction)
-        for n in order:
-            if bm.bar_of_beat(bm.sec_to_beat(n.start)) >= target:
-                self._goto(n, False)
+        for i, start in enumerate(order):
+            if bm.bar_of_beat(bm.sec_to_beat(start)) >= target:
+                self._goto(i, False)
                 return
-        self._goto(order[-1], False)
+        self._goto(len(order) - 1, False)
+
+    def _ensure_selection(self):
+        notes = self.st.selected_notes()
+        if not notes and self.pos is not None:
+            notes = self._group(self.pos)
+            self._show(notes, hear=False)
+        return notes
 
     def _set_letter(self, pc, sharp):
-        notes = self.st.selected_notes()
+        notes = self._ensure_selection()
         if not notes:
+            return
+        want = (pc + (1 if sharp else 0)) % 12
+        if len(notes) > 1:                                  # a chord: the letter is a new tone of it, not a rename of every tone
+            top = max(n.pitch for n in notes)
+            pitch = min((p for p in range(top + 1, min(127, top + 12) + 1) if p % 12 == want), default=None)
+            if pitch is not None:
+                self._add_pitch(notes, pitch)
             return
         self.st.push_undo()
         for n in notes:
-            want = (pc + (1 if sharp else 0)) % 12
             n.pitch = min(range(max(0, n.pitch - 6), min(127, n.pitch + 6) + 1), key=lambda p: (p % 12 != want, abs(p - n.pitch)))
+        self.last = f"named {pitch_spin.note_name(notes[0].pitch)}"
         self.st.after_edit()
+        self._after_edit()
+
+    def _add_pitch(self, notes, pitch):
+        """A new tone at the chord's start with the chord's length and voice; the whole chord stays selected."""
+        st = self.st
+        base = max(notes, key=lambda n: n.pitch)
+        if any(n.pitch == pitch and abs(n.start - base.start) <= SAME for n in self._visible()):
+            self.last = f"{pitch_spin.note_name(pitch)} is already in the chord"
+            self.hud_update()
+            return
+        import core
+        new = core.Note(base.start, base.end, pitch, base.vel, base.ch, base.track, base.stave, base.mute)
+        st.push_undo()
+        st.notes.append(new)
+        st.sel_notes = {id(n) for n in notes} | {id(new)}
+        self.last = f"added {pitch_spin.note_name(pitch)}"
+        st.after_edit()
+        self._hear(new)
+        self._after_edit()
+
+    def _add_interval(self, steps):
+        notes = self._ensure_selection()
+        if not notes:
+            return
+        pcs = self.st._scale_pcs()
+        ladder = [m for m in range(128) if m % 12 in pcs]
+        top = max(n.pitch for n in notes)
+        above = [m for m in ladder if m > top]
+        if len(above) >= steps:
+            self._add_pitch(notes, above[steps - 1])
+
+    def _after_edit(self):
+        self._focus()
+        self.hud_update()
 
     def _write_next(self):
-        """Space: confirm the selected note(s) and write a copy right after them (same pitch, length, voice)."""
+        """Space: confirm the selected chord / note and write a copy right after it (same pitches, length, voice)."""
         st = self.st
-        if not st.selected_notes() and self.cur is not None:
-            self._show([self.cur], hear=False)
+        self._ensure_selection()
         made = st.key_editor.copy_forward()
         if made:
-            self.cur, self.anchor = made[0], None
+            self.pos, self.anchor = made[0].start, None
+            self.last = f"copied {len(made)} forward"
             self._show(made)
+            self._after_edit()
 
     def _step_pitch(self, direction, chromatic=False):
         """Up / Down on the selected note(s): the next note of the key (Shift: a semitone) - it is heard."""
         st = self.st
-        notes = st.selected_notes()
-        if not notes and self.cur is not None:
-            notes = [self.cur]
-            self._show(notes, hear=False)
+        notes = self._ensure_selection()
         if not notes:
             return
         pcs = st._scale_pcs()
@@ -196,8 +299,39 @@ class ScoreKeys(QObject):
             if beyond:
                 n.pitch = min(beyond) if direction > 0 else max(beyond)
         st.after_edit()
-        if str(st.settings.value("hear_clicks", "true")).lower() != "false":
-            st.audition(notes[0].pitch, notes[0].vel)
+        self._hear(notes[0])
+        self._after_edit()
+
+    # ---- the status bar
+    def hud_update(self):
+        if not self.on:
+            return
+        st = self.st
+        if self.hud is None:
+            self.hud = key_hud.KeyHud(st.preview.viewport())
+        sel = st.selected_notes()
+        if self.grab:
+            chip, colour, hint = "GRAB", key_hud.COLOURS["grab"], "arrows move the notes &middot; G / Enter / Esc drop them"
+        else:
+            chip, colour = "SCORE EDIT", key_hud.COLOURS["edit"]
+            hint = ("&larr; &rarr; walk chords &middot; &uarr; &darr; move them &middot; Space copy forward &middot; Shift+Space / 3 5 7 8 add a tone &middot; "
+                    "Alt+&uarr;&darr; one tone &middot; G grab &middot; ? keys &middot; Esc leave")
+        parts = []
+        if sel:
+            first = min(sel, key=lambda n: n.start)
+            bm = st.barmap
+            beat = bm.sec_to_beat(first.start)
+            bar = bm.bar_of_beat(beat)
+            parts.append(f"bar {bar + 1}, beat {beat - float(bm.cumulative()[bar]) + 1:.2f}")
+            names = " ".join(pitch_spin.note_name(n.pitch) for n in sorted(sel, key=lambda n: n.pitch))
+            parts.append(f"<b>{'chord' if len(sel) > 1 else 'note'}: {names}</b>")
+            parts.append(f"length {bm.sec_to_beat(first.end) - beat:.2f} beats")
+        else:
+            parts.append("nothing selected: Left / Right pick a chord")
+        if self.last:
+            parts.append(f"<i>{self.last}</i>")
+        parts.append(st.engrave_chip())
+        self.hud.show_state(chip, colour, parts, hint)
 
     # ---- keys
     def handle(self, event: QKeyEvent):
@@ -207,6 +341,7 @@ class ScoreKeys(QObject):
         key, mods, text = event.key(), event.modifiers(), event.text()
         shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
         ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
+        alt = bool(mods & Qt.KeyboardModifier.AltModifier)
         if ctrl and key != K.Key_Up and key != K.Key_Down:
             return False                                    # Ctrl+Z / Ctrl+S / Ctrl+K ... belong to the window
         if self.grab and key in (K.Key_Left, K.Key_Right, K.Key_Up, K.Key_Down):
@@ -214,6 +349,7 @@ class ScoreKeys(QObject):
                 st.nudge(1 if key == K.Key_Right else -1)
             else:
                 st.transpose_selected((12 if (shift or ctrl) else 1) * (1 if key == K.Key_Up else -1))
+            self._after_edit()
             return True
         if key == K.Key_Left:
             self._step(-1, shift)
@@ -221,10 +357,12 @@ class ScoreKeys(QObject):
             self._step(1, shift)
         elif key == K.Key_Up and ctrl:
             st.transpose_selected(12)
+            self._after_edit()
         elif key == K.Key_Down and ctrl:
             st.transpose_selected(-12)
-        elif key in (K.Key_Up, K.Key_Down) and mods & Qt.KeyboardModifier.AltModifier:
-            self._chord(1 if key == K.Key_Up else -1, shift)
+            self._after_edit()
+        elif key in (K.Key_Up, K.Key_Down) and alt:
+            self._tone(1 if key == K.Key_Up else -1)
         elif key == K.Key_Up:
             self._step_pitch(1, shift)
         elif key == K.Key_Down:
@@ -234,17 +372,20 @@ class ScoreKeys(QObject):
         elif key == K.Key_PageDown:
             self._bar_jump(1)
         elif key == K.Key_Home:
-            order = self._ordered()
-            self._goto(order[0] if order else None, shift)
+            self._goto(0, shift)
         elif key == K.Key_End:
-            order = self._ordered()
-            self._goto(order[-1] if order else None, shift)
+            self._goto(len(self._positions()) - 1, shift)
         elif key == K.Key_G:
             if st.selected_notes():
                 self.grab = not self.grab
-                st.statusBar().showMessage("Grabbed: arrows move the notes, Enter / G / Esc drops them." if self.grab else "Dropped.", 3000)
+                self.last = "grabbed" if self.grab else "dropped"
+                self.hud_update()
         elif key in (K.Key_Return, K.Key_Enter) and self.grab:
             self.grab = False
+            self.last = "dropped"
+            self.hud_update()
+        elif key == K.Key_Space and shift:
+            self._add_interval(2)
         elif key == K.Key_Space or key == K.Key_N:
             self._write_next()
         elif key in (K.Key_Return, K.Key_Enter):
@@ -255,10 +396,13 @@ class ScoreKeys(QObject):
             notes = st.selected_notes()
             if notes:
                 st.delete_notes(notes)
-                self.cur, self.anchor = None, None
+                self.last = f"deleted {len(notes)}"
+                self._after_edit()
         elif key == K.Key_Escape:
             if self.grab:
                 self.grab = False
+                self.last = "dropped"
+                self.hud_update()
             elif st.sel_notes:
                 self.anchor = None
                 self._show([], hear=False)
@@ -266,19 +410,25 @@ class ScoreKeys(QObject):
                 self.set_on(False)
         elif text == "." or text == ",":
             st.transpose_selected(1 if text == "." else -1)
+            self._after_edit()
         elif text == ">" or text == "<":
             st.transpose_selected(12 if text == ">" else -12)
-        elif text == "[":
-            st.key_editor.resize(-1)
-        elif text == "]":
-            st.key_editor.resize(1)
+            self._after_edit()
+        elif text in ("[", "{"):
+            st.key_editor.length_step(-1, selection=True)
+            self._after_edit()
+        elif text in ("]", "}"):
+            st.key_editor.length_step(1, selection=True)
+            self._after_edit()
         elif text in ("+", "="):
             st.key_editor.louder(8)
         elif text in ("-", "_"):
             st.key_editor.louder(-8)
+        elif text in INTERVALS and not alt:
+            self._add_interval(INTERVALS[text])
         elif text == "?" or key == K.Key_F1:
             self.show_help(self.help is None or not self.help.isVisible())
-        elif text.lower() in LETTERS and not mods & Qt.KeyboardModifier.AltModifier:
+        elif text.lower() in LETTERS and not alt:
             self._set_letter(LETTERS[text.lower()], shift)
         else:
             return False
