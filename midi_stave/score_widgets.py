@@ -3,6 +3,7 @@
 Split out of midi_stave.py without behaviour change (imported by bare name like core / render; midi_stave.py re-imports every name).
 
 CHANGELOG
+2026-12-03  Pending note heads (v2.1.1-07): ScorePage paints Stave.ghost_points() so an edit shows at once, before the engrave arrives.
 2026-11-29  Score keyboard mode (v2.0.9-102): ScorePage forwards keys to Stave.score_keys first.
 2026-11-29  Click tolerance for notes is at least ~12 screen pixels (ScorePage.hit_radius), so near-misses select the note instead of falling through to the stave / bar; right-click uses it too (v2.0.9-100).
 2026-11-28  Changelog labels of the module split now use the v2.0.9 patch numbers (comments only, no code change).
@@ -98,7 +99,8 @@ class ScorePage(QSvgWidget):
         super().paintEvent(event)
         bands = [b for b in (self.stave.stave_bands[self.index] if self.index < len(getattr(self.stave, "stave_bands", [])) else [])
                  if b["idx"] == self.stave.sel_stave] if self.stave.sel_stave is not None else []
-        if not self.marks and self.band is None and self.drag is None and self.drop_hit is None and not bands:
+        ghosts = self.stave.ghost_points(self.index)
+        if not self.marks and self.band is None and self.drag is None and self.drop_hit is None and not bands and not ghosts:
             return
         vw, vh = self.stave.page_dims[self.index]
         p = QPainter(self)
@@ -128,6 +130,12 @@ class ScorePage(QSvgWidget):
             accent = QColor(themes.tokens()["accent"])
         except Exception:
             accent = QColor(30, 110, 255)
+        for x, y in ghosts:                                 # pending notes: shown now, engraved in a moment
+            g = QColor(accent)
+            g.setAlpha(110)
+            p.setPen(QPen(accent, 1.5, Qt.PenStyle.DashLine))
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(x / vw * self.width(), y / vh * self.height()), rx, ry)
         for x, y in self.marks:
             fill = QColor(accent)
             fill.setAlpha(150)

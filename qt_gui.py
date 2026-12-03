@@ -1,6 +1,7 @@
 """Optional PySide6 dashboard for the KeyLab bridge.
 
 CHANGELOG
+2026-12-03  File > Open recent: one list of recently opened MIDI, MusicXML, projects and organs (recent_files.py) (v2.1.1-10).
 2026-11-30  Docking fix (v2.0.9-110): dock nesting / tabbing always on and the side columns own the corners, so the mixer (and any panel) can go in every slot and stack more than two.
 2026-11-29  LCD panel frame (v2.0.9-108): View > Panel frame; untiling takes the pages out of the LCD frame first.
 2026-11-29  Detach cues (v2.0.9-106): View > Show detach cues and frames on panels; installed at start-up.
@@ -863,6 +864,8 @@ class BridgeWindow(QMainWindow):
         )
         if path:
             lastdir.put("organ", path)
+            import recent_files
+            recent_files.add(path)
             self.organ_path_edit.setText(path)
             self.bridge.post_ui_event("organ_path", path)
 
@@ -1442,6 +1445,35 @@ class BridgeWindow(QMainWindow):
         if isinstance(focus, (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox)):
             return
         self.bridge.post_ui_event("take_toggle")
+
+    def _fill_recent(self, menu):
+        """File > Open recent: everything opened lately, newest first (MIDI, MusicXML, projects, organs)."""
+        import recent_files
+        menu.clear()
+        rows = recent_files.items(None, 15)
+        for path, kind in rows:
+            act = menu.addAction(f"{os.path.basename(path)}    [{kind}]")
+            act.setToolTip(path)
+            act.triggered.connect(lambda checked=False, p=path, k=kind: self._open_recent(p, k))
+        if not rows:
+            menu.addAction("(nothing opened yet)").setEnabled(False)
+        else:
+            menu.addSeparator()
+            menu.addAction("Clear list").triggered.connect(recent_files.clear)
+
+    def _open_recent(self, path, kind):
+        import recent_files
+        recent_files.add(path)
+        if kind == "MIDI":
+            self.bridge.post_ui_event("take_open", path)
+        elif kind == "Organ":
+            self.organ_path_edit.setText(path)
+            self.bridge.post_ui_event("organ_path", path)
+        else:                                              # MusicXML / project: the Stave editor opens it
+            self.show_stave_editor()
+            stave_window = getattr(self, "stave_window", None)
+            if stave_window is not None:
+                stave_window.load(path)
 
     def _open_midi_file(self):
         folder = lastdir.get("midi", getattr(self.bridge, "midi_dir", "") or "")
@@ -2218,6 +2250,8 @@ class BridgeWindow(QMainWindow):
         file_menu = bar.addMenu("&File")
         add(file_menu, "&Open MIDI...", self._open_midi_file, "Ctrl+O")
         add(file_menu, "Open &project (.ss)...", stave_action("open_project_dialog", True))
+        recent_menu = file_menu.addMenu("Open &recent")
+        recent_menu.aboutToShow.connect(lambda m=recent_menu: self._fill_recent(m))
         add(file_menu, "Export for &GrandOrgue (native MIDI)...", self.export_native)
         file_menu.addSeparator()
         add(file_menu, "&Save MIDI as...", self._save_midi_as, "Ctrl+S")

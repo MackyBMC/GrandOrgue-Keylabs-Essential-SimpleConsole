@@ -5,6 +5,8 @@
 
 Requires:  pip install -r requirements.txt -r requirements-build.txt     (+ a C compiler: MSVC / MinGW on Windows, gcc on Linux, Xcode tools on macOS)
 CHANGELOG
+2026-12-03  Build includes recent_files (v2.1.1-10).
+2026-12-03  Build includes fast_xml (v2.1.1-09).
 2026-12-03  Build includes key_hud (v2.1.1-04).
 2026-11-29  Build includes score_keys (v2.0.9-102).
 2026-12-01  Build includes colour_wheel (v2.0.9-112).
@@ -40,8 +42,8 @@ args = [
     # the program imports its stave-editor modules by bare name: tell Nuitka about them
     "--include-package=keylab_bridge",
     "--include-package=gui",
-    *[f"--include-module={m}" for m in ("translations", "cursor_theme", "colour_wheel", "key_tips", "dock_cues", "dock_helper", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
-                                        "core", "render", "engrave_job", "chrome", "roll_window", "track_panel", "quant_tools", "midi_stave", "project", "sessionmeta", "score_widgets", "roll_widgets", "stave_dialogs", "tool_cursors", "pitch_spin", "key_editor", "key_hud", "score_keys", "layouts", "layout_editor", "solfa_entry", "stave_station", "tempo_control", "lcd_float", "transport_widget", "audio_tap")],
+    *[f"--include-module={m}" for m in ("translations", "cursor_theme", "colour_wheel", "recent_files", "key_tips", "dock_cues", "dock_helper", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
+                                        "core", "render", "engrave_job", "fast_xml", "chrome", "roll_window", "track_panel", "quant_tools", "midi_stave", "project", "sessionmeta", "score_widgets", "roll_widgets", "stave_dialogs", "tool_cursors", "pitch_spin", "key_editor", "key_hud", "score_keys", "layouts", "layout_editor", "solfa_entry", "stave_station", "tempo_control", "lcd_float", "transport_widget", "audio_tap")],
     "--include-package=music21", "--include-package-data=music21",
     "--include-package=verovio", "--include-package-data=verovio",
     "--include-package=qtawesome", "--include-package-data=qtawesome",

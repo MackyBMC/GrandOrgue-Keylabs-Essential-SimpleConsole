@@ -1,5 +1,9 @@
 """
 CHANGELOG
+2026-12-03  Recent files (v2.1.1-10): load() records every opened file in recent_files.py; the Open picker offers MIDI, MusicXML and project files from it.
+2026-12-03  Fast engrave (v2.1.1-09): the "Fast engrave (experimental)" check box in the advanced options sends the score to Verovio through fast_xml.py instead of music21 (about 25x faster to write).
+2026-12-03  Free note moves (v2.1.1-08): drag_plan() also drops a head onto empty space - the target beat is read from the x position between the engraved heads of that system (snapped to a quarter beat), so a note can go to any beat, in any later bar, without landing on another note.
+2026-12-03  Instant score feedback (v2.1.1-07): notes added since the last engraved page are drawn at once as pending note heads (ghost_points / shown_ids), until the background engrave replaces them.
 2026-12-03  Keyboard latency (v2.1.1-06): the pause before engraving is 400 ms (setting key_engrave_ms, 150-3000) instead of 700.
 2026-12-03  Keyboard latency (v2.1.1-05): while a keyboard edit mode is on, changed() waits 700 ms of quiet before engraving (once per burst of keys) and
             autosaves after 8 s; engrave_chip() / refresh_key_bars() tell the key bars whether the score is updating.
@@ -567,10 +571,11 @@ class Stave(QMainWindow):
         self.adv_nvoices.valueChanged.connect(self.changed)
         self.adv_tidy = QCheckBox("Tidy rests: beat-aligned, one whole-bar rest, hidden in the second voice")
         self.adv_tidy.setChecked(True)
+        self.adv_fast = QCheckBox("Fast engrave (experimental): notes, chords, rests, ties only - no dynamics, slurs, lyrics, braces or second voices")
         for w in (self.adv_voices, self.adv_tidy):
             w.toggled.connect(self.changed)
         al.addWidget(self.adv_nvoices)
-        for w in (self.adv_voices, self.adv_tidy, self.adv_multirest, self.adv_clef, self.adv_rehearsal, self.adv_registration):
+        for w in (self.adv_voices, self.adv_tidy, self.adv_multirest, self.adv_clef, self.adv_rehearsal, self.adv_registration, self.adv_fast):
             al.addWidget(w)
             w.toggled.connect(self.changed)
         self.divisions = {}                                  # bar index -> label printed above the first stave
@@ -891,7 +896,7 @@ class Stave(QMainWindow):
 
     def open_dialog(self):
         from open_midi import pick_midi                      # the same picker as the main window and the roll
-        path = pick_midi(self, self.takes_folder(), "MIDI, MusicXML and projects (*.mid *.midi *.kar *.musicxml *.xml *.mxl *.ss);;MIDI (*.mid *.midi *.kar);;MusicXML (*.musicxml *.xml *.mxl);;Stave projects (*.ss)")
+        path = pick_midi(self, self.takes_folder(), recent_kinds=("MIDI", "MusicXML", "Project"), browse_filter="MIDI, MusicXML and projects (*.mid *.midi *.kar *.musicxml *.xml *.mxl *.ss);;MIDI (*.mid *.midi *.kar);;MusicXML (*.musicxml *.xml *.mxl);;Stave projects (*.ss)")
         if path:
             self.settings.setValue("last_dir", os.path.dirname(path))
             self.load(path)
@@ -1132,6 +1137,8 @@ class Stave(QMainWindow):
 
     def load(self, path):
         """Open a MIDI / MusicXML file, or a .ss project (its linked MIDI plus every saved setting)."""
+        import recent_files
+        recent_files.add(path)
         self.flush_project()                                  # the file being left behind is saved first
         imported, state, proj = None, None, None
         if os.path.splitext(path)[1].lower() == project.EXT:
@@ -1249,7 +1256,7 @@ class Stave(QMainWindow):
     PROJECT_WIDGETS = ("follow", "triplets", "legato", "chord", "split", "split2", "split3", "pedal", "stave_names", "organ_manuals",
                        "organ_names", "hold", "dynamics", "dyn_bias", "title", "composer", "arranger", "scale", "transpose", "slurs",
                        "staccato", "final_bar", "sp_staff", "sp_group", "sp_system", "sp_note", "adv_multirest", "adv_multirest_n",
-                       "adv_clef", "adv_rehearsal", "adv_registration", "adv_voices", "adv_nvoices", "adv_tidy")
+                       "adv_clef", "adv_rehearsal", "adv_registration", "adv_voices", "adv_nvoices", "adv_tidy", "adv_fast")
 
     @staticmethod
     def _widget_get(w):
@@ -1905,6 +1912,42 @@ class Stave(QMainWindow):
         self.notes.sort(key=lambda n: (n.start, n.pitch))
         self.refresh_roll(keep_view=True)
         self.changed(delay=150)
+        self.repaint_ghosts()
+
+    @staticmethod
+    def _diatonic(pitch):
+        return (pitch // 12) * 7 + (0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6)[pitch % 12]
+
+    def ghost_points(self, page):
+        """Pending note heads for the notes added since the page on screen was engraved: [(x, y)] in SVG units.
+        Position: the nearest engraved head in time and pitch, shifted by the diatonic distance (one staff space = two steps)."""
+        shown = getattr(self, "shown_ids", None)
+        if shown is None or page >= len(self.hits) or not self.hits[page] or page >= len(self.spaces):
+            return []
+        space, transpose, out = self.spaces[page], self.hit_params.get("transpose", 0), []
+        for n in self.notes:
+            if id(n) in shown:
+                continue
+            beat, pitch = self.barmap.sec_to_beat(n.start), n.pitch + transpose
+            ref, cost = None, 1e9
+            for h in self.hits[page]:
+                c = abs(h[3] - beat) * 3.0 + abs(h[2] - pitch) / 6.0
+                if c < cost:
+                    ref, cost = h, c
+            if ref is None or cost > 24:
+                continue
+            nxt = [h for h in self.hits[page] if h[3] > ref[3] + 0.01 and abs(h[1] - ref[1]) < space * 14]
+            x = ref[0]
+            if nxt and beat != ref[3]:
+                h2 = min(nxt, key=lambda h: h[3])
+                x += (h2[0] - ref[0]) * (beat - ref[3]) / max(0.01, h2[3] - ref[3])
+            y = ref[1] - (self._diatonic(pitch) - self._diatonic(ref[2])) * space / 2.0
+            out.append((x, y))
+        return out
+
+    def repaint_ghosts(self):
+        for w in getattr(self, "page_widgets", []):
+            w.update()
 
     def selected_notes(self):
         return [n for n in self.notes if id(n) in self.sel_notes]
@@ -2062,6 +2105,24 @@ class Stave(QMainWindow):
             if cands:
                 best = min(cands, key=lambda h: abs(h[0] - (hit[0] + dx)))
                 beat, x_off = best[3], best[0] - hit[0]
+        if abs(dx) > space * 0.9 and beat is None:           # empty space: read the beat from x, between the heads of this system
+            row = sorted({(h[0], h[3]) for h in self.hits[page] if abs(h[1] - hit[1]) < space * 16})
+            tx = hit[0] + dx
+            if len(row) >= 2:
+                a, b = row[0], row[-1]
+                for lo, hi in zip(row, row[1:]):
+                    if lo[0] <= tx <= hi[0]:
+                        a, b = lo, hi
+                        break
+                else:
+                    if tx < row[0][0]:
+                        a, b = row[0], row[1]
+                    else:
+                        a, b = row[-2], row[-1]
+                if b[0] > a[0] and b[1] != a[1]:
+                    raw = a[1] + (tx - a[0]) * (b[1] - a[1]) / (b[0] - a[0])
+                    beat = max(0.0, round(raw * 4.0) / 4.0)
+                    x_off = dx
         y_off = -steps * space / 2.0
         return steps, new_pitch, beat, x_off, y_off
 
@@ -2855,7 +2916,7 @@ class Stave(QMainWindow):
             "hidden": sorted(self.hidden_tracks), "hold": self.hold.value(), "signs": self.sign_params(), "lyrics": dict(getattr(self, "lyrics", {})),
             "spacing": {"spacingStaff": self.sp_staff.value(), "spacingBraceGroup": self.sp_group.value(), "spacingBracketGroup": self.sp_group.value(),
                     "spacingSystem": self.sp_system.value(), "spacingLinear": self.sp_note.value()},
-            "adv": {"solfa_doh": getattr(self, "solfa_doh", None), "max_voices": self.adv_nvoices.value(), "divisions": dict(self.divisions), "arranger": self.arranger.text(), "voices": self.adv_voices.isChecked(), "tidy_rests": self.adv_tidy.isChecked(), "multirest": self.adv_multirest_n.value() if self.adv_multirest.isChecked() else 0,
+            "adv": {"solfa_doh": getattr(self, "solfa_doh", None), "max_voices": self.adv_nvoices.value(), "divisions": dict(self.divisions), "arranger": self.arranger.text(), "voices": self.adv_voices.isChecked(), "tidy_rests": self.adv_tidy.isChecked(), "fast": self.adv_fast.isChecked(), "multirest": self.adv_multirest_n.value() if self.adv_multirest.isChecked() else 0,
                     "clef_switch": self.adv_clef.isChecked(), "rehearsal": self.adv_rehearsal.isChecked()},
         }
 
@@ -2945,6 +3006,7 @@ class Stave(QMainWindow):
         params = self.params()
         barmap = core.BarMap(list(self.barmap.anchors), list(self.barmap.beats))
         notes = list(self.notes)
+        self.job_ids = {id(n) for n in notes}
         self.job_running = True
         names = self.info.get("voice_names")
         if self.pool is not False:
@@ -3006,10 +3068,13 @@ class Stave(QMainWindow):
     def _on_result(self, generation, result):
         self.job_running = False
         QTimer.singleShot(0, self.refresh_key_bars)
+        ids = getattr(self, "job_ids", None)
         if self.job_dirty:
             self.start_job()                               # edits arrived while engraving: go again with the newest state
         if generation != self.generation:
             return
+        if "error" not in result:
+            self.shown_ids = ids
         if "error" in result:
             self.statusBar().showMessage("Could not engrave: " + result["error"])
             print(result["trace"])

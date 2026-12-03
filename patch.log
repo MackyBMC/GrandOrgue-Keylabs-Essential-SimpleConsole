@@ -165,3 +165,43 @@ Files changed:
 - patch.log
 Details: Patch applied successfully.
 
+[2026-12-03T12:58:13+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-07-instant-score-feedback.patch
+Files changed:
+- midi_stave/midi_stave.py
+- midi_stave/score_widgets.py
+- patch.log
+Details: Patch applied successfully.
+
+[2026-12-03T12:59:41+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-08-free-note-move.patch
+Files changed:
+- midi_stave/midi_stave.py
+- patch.log
+Details: Patch applied successfully.
+
+[2026-12-03T13:09:28+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-09-fast-engrave.patch
+Files changed:
+- midi_stave/engrave_job.py
+- midi_stave/fast_xml.py
+- midi_stave/midi_stave.py
+- packaging/nuitka_build.py
+- patch.log
+Details: Patch applied successfully.
+
+[2026-12-03T13:13:10+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-10-recent-files.patch
+Files changed:
+- midi_stave/midi_stave.py
+- open_midi.py
+- packaging/nuitka_build.py
+- patch.log
+- qt_gui.py
+- recent_files.py
+Details: Patch applied successfully.
+
