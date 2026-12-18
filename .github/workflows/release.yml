@@ -62,11 +62,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {path: out, merge-multiple: true}
       - run: cd out && sha256sum * > SHA256SUMS.txt
+      - uses: actions/checkout@v4
+        with: {path: src}
+      - name: Release text from release-reason.yaml
+        run: |
+          pip install pyyaml
+          python src/packaging/release_notes.py render "$GITHUB_REF_NAME" > release-body.md
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-linux.') }}
-          body: |
-            **Platform status:** Windows is supported; the Linux package is experimental and requires validation on real hardware. macOS is deferred. See the assets for the platforms included in this release.
-            Settings live in your user folder and survive upgrades. Verify downloads with `SHA256SUMS.txt`.
+          body_path: release-body.md

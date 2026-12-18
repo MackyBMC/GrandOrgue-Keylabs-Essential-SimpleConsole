@@ -1,0 +1,16 @@
+# Why each release was built, newest first. Written by the release task from what you type; the release workflow
+# turns the entry for the pushed tag into the GitHub release text. kind: fix | feature | docs | build.
+
+- version: "2.1.1-14"
+  date: "2026-12-18"
+  kind: fix
+  summary: "Portable and installed builds now bundle the audio libraries, so the Mixer tab and the LCD audio spectrum work."
+  details:
+    - "pycaw, comtypes, psutil, PyAudioWPatch and numpy are loaded by name and were missing from the release build."
+
+- version: "2.1.1-13"
+  date: "2026-12-18"
+  kind: feature
+  summary: "Terms of use accepted once up front (installer licence page and first-run dialog), in English, Deutsch, Français and Español."
+  details:
+    - "Per-export copyright prompts removed; guidance in docs/COPYRIGHT_AND_USE.md and under Help."

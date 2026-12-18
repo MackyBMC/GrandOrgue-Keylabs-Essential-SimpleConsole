@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.1-15 (2026-12-18)
+- release-reason.yaml keeps one entry per release (version, date, kind fix / feature / docs / build, one-line reason, optional details), newest first. packaging/release_notes.py writes an entry (add_entry, used by the release task) and renders the entry for a tag; the release workflow uses it as the GitHub release text (automatic notes are still appended).
+
 ## 2.1.1-14 (2026-12-18)
 - Fix: the portable and installed Windows builds said "The audio mixer needs Windows and the pycaw package" because the build did not bundle pycaw (and comtypes, psutil, PyAudioWPatch, numpy), which the program loads by name. The build now includes them, so the Mixer tab and the LCD audio spectrum / scope work in releases as they do from source.
 
