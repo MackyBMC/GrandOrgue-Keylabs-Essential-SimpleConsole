@@ -1,0 +1,11 @@
+Patch: v2.1.1-13-terms-of-use-first-run.patch (apply after v2.1.1-12; -12 had no note, its content is superseded by -13).
+Replaces the per-export copyright prompts with a first-run Terms of use agreement (en/de/fr/es, English prevails), an installer licence page, Help > Terms of use, docs/COPYRIGHT_AND_USE.md.
+
+Questions / notes:
+- Governing law and venue clause left out on purpose (your choice, e.g. South African law).
+- Wording written by Claude, not a lawyer: UNVERIFIED legally; have an IP attorney read TERMS_OF_USE.txt before release.
+- Installer writes HKCU\Software\KeyLabGrandOrgue\MidiStave\terms_accepted=1 so the app skips the dialog: UNVERIFIED that QSettings reads it (test on an installed build). Portable builds may show the dialog once.
+- Console-only mode (no GUI) does not ask.
+- Installer licence page is English only.
+- If TERMS_VERSION in copyright_notice.py is raised, also change the installer registry value.
+- Not run in the real app (UNVERIFIED visually).
