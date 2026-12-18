@@ -11,7 +11,7 @@ CHANGELOG
 APP_NAME = "KeyLab GrandOrgue Bridge"
 AUTHOR = "Basil Mc Helm"
 COPYRIGHT = f"Copyright (c) 2026 {AUTHOR}"
-APP_VERSION = "2.1.0"              # X.Y.Z, or X.Y.Z-N with optional letters: 2.0.9-1, 2.0.9-1a, 2.0.9-2b
+APP_VERSION = "2.1.1-13"              # X.Y.Z, or X.Y.Z-N with optional letters: 2.0.9-1, 2.0.9-1a, 2.0.9-2b
 
 import re as _re
 
