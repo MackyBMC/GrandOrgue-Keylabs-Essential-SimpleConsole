@@ -22,6 +22,7 @@ OutputBaseFilename=KeyLabGrandOrgueBridge-{#AppVersion}-setup
 Compression=lzma2/ultra
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile=..\TERMS_OF_USE.txt
 UninstallDisplayIcon={app}\{#Exe}
 CloseApplications=yes
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -37,6 +38,10 @@ Source: "..\Combinations\*"; DestDir: "{code:GOFolder}\Combinations"; Tasks: sta
 Source: "..\Settings\*"; DestDir: "{code:GOFolder}\Settings"; Tasks: starter; Flags: recursesubdirs onlyifdoesntexist uninsneveruninstall
 Source: "..\dist\keylab_go_bridge.dist\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "portable.flag"; DestDir: "{app}"; Check: IsPortable; Flags: ignoreversion
+
+[Registry]
+; The licence page above is the agreement: record it where the app (QSettings, HKCU) looks, so the first-run dialog does not ask again. Keep the value equal to TERMS_VERSION in copyright_notice.py.
+Root: HKCU; Subkey: "Software\KeyLabGrandOrgue\MidiStave"; ValueType: string; ValueName: "terms_accepted"; ValueData: "1"; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#Exe}"

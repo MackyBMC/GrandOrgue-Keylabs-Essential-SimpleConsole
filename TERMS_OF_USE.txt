@@ -1,0 +1,18 @@
+TERMS OF USE AND USER RESPONSIBILITY (version 1)
+KeyLab GrandOrgue Bridge and Stave Station, (c) 2026 Basil Mc Helm
+
+By installing or using this software you agree to these terms. If you do not agree, do not install or use it.
+
+1. Licence. The application code is licensed under the MIT Licence (see LICENSE) and is provided as is, without warranty of any kind. Third-party components keep their own licences (see THIRD_PARTY_NOTICES.md). Sample sets, organ definitions and other content you add have their own licences.
+
+2. A tool only. The software converts MIDI and notation you supply into other forms (scores, PDF, MusicXML, tonic sol-fa sheets, MIDI files). It grants no rights in any music, does not check who owns it, and bundles no licence for any piece.
+
+3. Your responsibility. You alone are responsible for holding the rights, licences or permissions needed under the law that applies to you for any music you enter, transcribe, print, copy, share, upload or perform, in any form the software produces. You will not use the software to infringe anyone's copyright or other rights.
+
+4. Guidance, not advice. The documentation (docs/COPYRIGHT_AND_USE.md and Help > Copyright and your responsibility) explains in general terms what is usually permitted and what usually needs permission. It is general information, not legal advice, and laws differ between countries.
+
+5. Liability. To the fullest extent the law allows, the author is not liable for any claim, loss or damage arising from your use of the software or from the music you put into it, and you agree to bear responsibility for your own use.
+
+6. Changes. If these terms change, you will be asked to agree again.
+
+Translations are provided for convenience; the English text prevails.

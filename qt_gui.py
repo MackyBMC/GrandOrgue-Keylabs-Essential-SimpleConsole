@@ -1,6 +1,7 @@
 """Optional PySide6 dashboard for the KeyLab bridge.
 
 CHANGELOG
+2026-12-18  Terms of use (v2.1.1-13): Help > Terms of use and Help > Copyright and your responsibility (copyright_notice.py); the About box points to them; no per-export prompts.
 2026-12-03  File > Open recent: one list of recently opened MIDI, MusicXML, projects and organs (recent_files.py) (v2.1.1-10).
 2026-11-30  Docking fix (v2.0.9-110): dock nesting / tabbing always on and the side columns own the corners, so the mixer (and any panel) can go in every slot and stack more than two.
 2026-11-29  LCD panel frame (v2.0.9-108): View > Panel frame; untiling takes the pages out of the LCD frame first.
@@ -192,6 +193,7 @@ from PySide6.QtWidgets import (
 )
 
 from keylab_bridge.midi_protocol import UNASSIGNED_PAD_COLOR, VOLS
+import copyright_notice
 import dock_cues
 import key_tips
 from keylab_bridge import go_launcher
@@ -1901,6 +1903,9 @@ class BridgeWindow(QMainWindow):
         box.addWidget(buttons)
         dialog.exec()
 
+    def show_copyright(self):
+        copyright_notice.show_full(self)
+
     def show_about(self):
         from version import COPYRIGHT
         from version import APP_VERSION
@@ -1915,7 +1920,8 @@ class BridgeWindow(QMainWindow):
             "&copy; RISM Digital Center and the Verovio contributors.<br>"
             "Interface: Qt and PySide6 (LGPL-3.0). MIDI / notation analysis: music21 (BSD).<br>"
             "KeyLab MIDI mapping: based on rjuang/flstudio-arturia-keylab-mk2 (MIT, &copy; 2020 Ray Juang).<br><br>"
-            "Licence texts and the full list are under Help &gt; Licenses.")
+            "Licence texts and the full list are under Help &gt; Licenses.<br>"
+            "Music you enter, print or share stays subject to its own copyright: see Help &gt; Terms of use and Help &gt; Copyright and your responsibility.")
         ask.setStandardButtons(QMessageBox.StandardButton.Ok)
         licences = ask.addButton("Licenses...", QMessageBox.ButtonRole.ActionRole)
         ask.exec()
@@ -2307,6 +2313,8 @@ class BridgeWindow(QMainWindow):
         add(window_menu, "&KeyLab LCD panel: collapse / expand", lambda: self.lcd_box.setChecked(not self.lcd_box.isChecked()))
         help_menu = bar.addMenu("&Help")
         add(help_menu, "&Licenses", self.show_licenses)
+        add(help_menu, "&" + copyright_notice.text("menu"), self.show_copyright)
+        add(help_menu, "&" + copyright_notice.text("terms_title"), lambda: copyright_notice.show_terms(self))
         add(help_menu, "&About", self.show_about)
         self._menus = {"File": file_menu, "Edit": edit_menu, "Select": select_menu, "View": view_menu, "Zoom": zoom_menu,
                        "Layout": layout_menu, "Window": window_menu, "Help": help_menu}

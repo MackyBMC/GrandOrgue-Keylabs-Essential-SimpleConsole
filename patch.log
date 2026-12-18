@@ -205,3 +205,46 @@ Files changed:
 - recent_files.py
 Details: Patch applied successfully.
 
+[2026-12-18T10:57:48+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-11-copyright-notice.patch
+Files changed:
+- CHANGELOG.md
+- README.md
+- copyright_notice.py
+- midi_stave/midi_stave.py
+- patch.log
+- qt_gui.py
+Details: Patch applied successfully.
+
+[2026-12-18T10:58:33+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-12-copyright-all-exports-i18n.patch
+Files changed:
+- CHANGELOG.md
+- README.md
+- copyright_notice.py
+- midi_stave/midi_stave.py
+- midi_stave/stave_dialogs.py
+- patch.log
+- qt_gui.py
+Details: Patch applied successfully.
+
+[2026-12-18T11:00:25+02:00]
+Outcome: SUCCESS
+Last patch run: v2.1.1-13-terms-of-use-first-run.patch
+Files changed:
+- CHANGELOG.md
+- README.md
+- TERMS_OF_USE.txt
+- copyright_notice.py
+- docs/COPYRIGHT_AND_USE.md
+- keylab_go_bridge.py
+- midi_stave/midi_stave.py
+- midi_stave/stave_dialogs.py
+- packaging/installer.iss
+- packaging/nuitka_build.py
+- patch.log
+- qt_gui.py
+Details: Patch applied successfully.
+

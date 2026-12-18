@@ -336,6 +336,14 @@ Thanks also to:
   MIDI object paths and event formats; no GrandOrgue code is included here.
 - **Third-party library authors**; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Terms of use and copyright
+
+By installing or using the software you accept the [Terms of use](TERMS_OF_USE.txt): the Windows installer shows them on a licence page and the app asks
+once on first use (declining closes the app). Stave Station is a tool; it grants no rights in the music you enter and you are responsible for the rights
+to anything you transcribe, print, copy, share or perform in any form it produces (score, PDF, MusicXML, sol-fa, MIDI). What is usually permitted and what
+usually needs permission is explained in [docs/COPYRIGHT_AND_USE.md](docs/COPYRIGHT_AND_USE.md), also under Help > Copyright and your responsibility. This is
+general information, not legal advice; the texts are available in English, Deutsch, Français and Español (English prevails).
+
 ## License and disclaimer
 
 Copyright (c) 2026 Basil Mc Helm (GitHub: MackyBMC). This project is MIT licensed; see [LICENSE](LICENSE). It is provided as-is, without

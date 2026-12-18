@@ -189,6 +189,9 @@ def main():
                 print(f"PySide6 GUI is unavailable: {exc}", file=sys.stderr)
                 print("Install it with: python -m pip install PySide6", file=sys.stderr)
                 return 1
+            import copyright_notice
+            if not copyright_notice.require_agreement():       # first-run terms of use; declined = nothing starts (GrandOrgue included)
+                return 0
             try:
                 from keylab_bridge.go_launcher import launch_enabled, start_grandorgue
                 warning = start_grandorgue(app.active_organ_path) if launch_enabled(app.raw) else None      # config launch_grandorgue: false = leave GrandOrgue to you

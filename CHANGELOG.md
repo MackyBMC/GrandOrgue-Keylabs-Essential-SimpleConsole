@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.1-13 (2026-12-18)
+- Terms of use and user responsibility are accepted once, up front: a licence page in the Windows installer (TERMS_OF_USE.txt) and an "I agree / Decline and exit" dialog on first use (portable and Linux builds; declined = the app does not start). They are in English, Deutsch, Français and Español (English prevails). Help > Terms of use and Help > Copyright and your responsibility keep the texts; docs/COPYRIGHT_AND_USE.md is the guidance behind the terms.
+- The per-export copyright prompts of 2.1.1-11 / -12 are removed.
+
+## 2.1.1-12 (2026-12-18)
+- The copyright notice now also appears before every other export of a copy: MIDI (edited, straightened, Save MIDI file as, Export for GrandOrgue) and the tonic sol-fa PDF. The notice and the Help entry follow the app language (English, Deutsch, Français, Español, read from language.txt).
+
+## 2.1.1-11 (2026-12-18)
+- Copyright and user-responsibility notice: a short notice before the first PDF / MusicXML export ("Don't show this again" keeps it quiet), the full text under Help > Copyright and your responsibility, a pointer in Help > About, and a README section. Wording is jurisdiction-neutral (Berne Convention countries; term and exceptions vary) and is general information, not legal advice.
+
 ## 2.1.0 (2026-12-01)
 - Piano roll Time and Keys sliders move smoothly (the roll is redrawn once the slider rests); every panel gets the same slim header with detach / close; the Record center's option and button rows wrap so the panel can be narrow; the colour wheel restyles the app once it rests.
 - Keyboard editing (Ctrl+K) rebuilt in the piano roll and the Stave Station: a status bar shows EDIT / GRAB, bar and beat, pitch, length and the chord under the cursor; the arrows always move the cursor (only after G do they move notes); Space writes a note and steps on, Enter writes or removes a chord note, 3 5 7 8 add an interval; in the score a chord is one stop, Shift+Space and 3 5 7 8 add a tone, and the keys keep working after the score is engraved again.

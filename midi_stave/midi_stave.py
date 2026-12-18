@@ -1,5 +1,6 @@
 """
 CHANGELOG
+2026-12-18  Terms of use (v2.1.1-13): main() asks for the first-run agreement (copyright_notice.require_agreement) before the window opens; the per-export copyright prompts are gone.
 2026-12-03  Recent files (v2.1.1-10): load() records every opened file in recent_files.py; the Open picker offers MIDI, MusicXML and project files from it.
 2026-12-03  Fast engrave (v2.1.1-09): the "Fast engrave (experimental)" check box in the advanced options sends the score to Verovio through fast_xml.py instead of music21 (about 25x faster to write).
 2026-12-03  Free note moves (v2.1.1-08): drag_plan() also drops a head onto empty space - the target beat is read from the x position between the engraved heads of that system (snapped to a quarter beat), so a note can go to any beat, in any later bar, without landing on another note.
@@ -3216,6 +3217,9 @@ class Stave(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
+    import copyright_notice
+    if not copyright_notice.require_agreement():
+        sys.exit(0)
     render.init_verovio()
     window = Stave()
     window.show()

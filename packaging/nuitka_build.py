@@ -5,6 +5,7 @@
 
 Requires:  pip install -r requirements.txt -r requirements-build.txt     (+ a C compiler: MSVC / MinGW on Windows, gcc on Linux, Xcode tools on macOS)
 CHANGELOG
+2026-12-18  Build includes copyright_notice, TERMS_OF_USE.txt and docs/COPYRIGHT_AND_USE.md (v2.1.1-13).
 2026-12-03  Build includes recent_files (v2.1.1-10).
 2026-12-03  Build includes fast_xml (v2.1.1-09).
 2026-12-03  Build includes key_hud (v2.1.1-04).
@@ -42,7 +43,7 @@ args = [
     # the program imports its stave-editor modules by bare name: tell Nuitka about them
     "--include-package=keylab_bridge",
     "--include-package=gui",
-    *[f"--include-module={m}" for m in ("translations", "cursor_theme", "colour_wheel", "recent_files", "key_tips", "dock_cues", "dock_helper", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
+    *[f"--include-module={m}" for m in ("translations", "copyright_notice", "cursor_theme", "colour_wheel", "recent_files", "key_tips", "dock_cues", "dock_helper", "flow_layout", "fluid_columns", "sheet_images", "take_preview", "audio_mixer", "mixer_panel", "polish", "themes", "themes_ui", "lastdir", "go_midi_setup", "solfa",
                                         "core", "render", "engrave_job", "fast_xml", "chrome", "roll_window", "track_panel", "quant_tools", "midi_stave", "project", "sessionmeta", "score_widgets", "roll_widgets", "stave_dialogs", "tool_cursors", "pitch_spin", "key_editor", "key_hud", "score_keys", "layouts", "layout_editor", "solfa_entry", "stave_station", "tempo_control", "lcd_float", "transport_widget", "audio_tap")],
     "--include-package=music21", "--include-package-data=music21",
     "--include-package=verovio", "--include-package-data=verovio",
@@ -59,9 +60,11 @@ elif sys.platform == "darwin":
     args += ["--macos-create-app-bundle", f"--macos-app-name={APP_NAME}", f"--macos-app-version={APP_VERSION}"]
     if os.path.exists(os.path.join(ROOT, "assets", "app.icns")):
         args += ["--macos-app-icon=" + os.path.join(ROOT, "assets", "app.icns")]
-for name in ("config.yaml", "LICENSE", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md"):
+for name in ("config.yaml", "LICENSE", "TERMS_OF_USE.txt", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md"):
     if os.path.exists(os.path.join(ROOT, name)):
         args += [f"--include-data-files={os.path.join(ROOT, name)}={name}"]
+if os.path.exists(os.path.join(ROOT, "docs", "COPYRIGHT_AND_USE.md")):
+    args += [f"--include-data-files={os.path.join(ROOT, 'docs', 'COPYRIGHT_AND_USE.md')}=docs/COPYRIGHT_AND_USE.md"]
 if os.path.exists(os.path.join(ROOT, "docs", "ORGAN_FAQ.md")):
     args += [f"--include-data-files={os.path.join(ROOT, 'docs', 'ORGAN_FAQ.md')}=docs/ORGAN_FAQ.md"]
 args.append(os.path.join(ROOT, "keylab_go_bridge.py"))
