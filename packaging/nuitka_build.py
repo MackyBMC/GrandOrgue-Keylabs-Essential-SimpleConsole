@@ -5,6 +5,7 @@
 
 Requires:  pip install -r requirements.txt -r requirements-build.txt     (+ a C compiler: MSVC / MinGW on Windows, gcc on Linux, Xcode tools on macOS)
 CHANGELOG
+2026-12-18  Bundles the libraries the program loads by name (pycaw, comtypes, psutil, PyAudioWPatch, numpy): Nuitka cannot see importlib.import_module() calls, so the portable / installed build had no audio mixer ("needs the pycaw package") and no audio spectrum / scope (v2.1.1-14).
 2026-12-18  Build includes copyright_notice, TERMS_OF_USE.txt and docs/COPYRIGHT_AND_USE.md (v2.1.1-13).
 2026-12-03  Build includes recent_files (v2.1.1-10).
 2026-12-03  Build includes fast_xml (v2.1.1-09).
@@ -21,6 +22,7 @@ CHANGELOG
 2026-11-28  Build includes the new midi_stave module tool_cursors.
 2.0.0  New (replaces the 1.0 hand-run command line).
 """
+import importlib.util
 import os
 import subprocess
 import sys
@@ -52,6 +54,15 @@ args = [
     "--nofollow-import-to=pytest,tkinter,scipy,IPython",
     "--python-flag=no_site",
 ]
+# Libraries the program loads through importlib.import_module() (audio_mixer.py, audio_tap.py): Nuitka does not see those, so name them here.
+if importlib.util.find_spec("numpy") is not None:
+    args.append("--include-module=numpy")
+if sys.platform == "win32":
+    for _library in ("pycaw", "comtypes", "psutil", "pyaudiowpatch"):
+        if importlib.util.find_spec(_library) is not None:
+            args.append(f"--include-package={_library}")
+        else:
+            print(f"warning: {_library} is not installed: its feature (audio mixer / spectrum) will be missing from this build")
 if sys.platform == "win32":
     args += ["--windows-console-mode=attach"]
     if os.path.exists(os.path.join(ROOT, "assets", "app.ico")):

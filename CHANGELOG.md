@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.1-14 (2026-12-18)
+- Fix: the portable and installed Windows builds said "The audio mixer needs Windows and the pycaw package" because the build did not bundle pycaw (and comtypes, psutil, PyAudioWPatch, numpy), which the program loads by name. The build now includes them, so the Mixer tab and the LCD audio spectrum / scope work in releases as they do from source.
+
 ## 2.1.1-13 (2026-12-18)
 - Terms of use and user responsibility are accepted once, up front: a licence page in the Windows installer (TERMS_OF_USE.txt) and an "I agree / Decline and exit" dialog on first use (portable and Linux builds; declined = the app does not start). They are in English, Deutsch, Français and Español (English prevails). Help > Terms of use and Help > Copyright and your responsibility keep the texts; docs/COPYRIGHT_AND_USE.md is the guidance behind the terms.
 - The per-export copyright prompts of 2.1.1-11 / -12 are removed.
