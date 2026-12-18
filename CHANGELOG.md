@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.1-3 (2026-12-18)
+- (add the changes)
+
 ## 2.1.1-13 (2026-12-18)
 - Terms of use and user responsibility are accepted once, up front: a licence page in the Windows installer (TERMS_OF_USE.txt) and an "I agree / Decline and exit" dialog on first use (portable and Linux builds; declined = the app does not start). They are in English, Deutsch, Français and Español (English prevails). Help > Terms of use and Help > Copyright and your responsibility keep the texts; docs/COPYRIGHT_AND_USE.md is the guidance behind the terms.
 - The per-export copyright prompts of 2.1.1-11 / -12 are removed.
