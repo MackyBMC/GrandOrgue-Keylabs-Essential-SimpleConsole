@@ -55,3 +55,15 @@ packaging/CLAUDE.md
 
 # silent setter-name repair backups
 Combinations/_backup/
+
+# dev-operations files: local only (see README "Scope of the licence")
+CLAUDE.md
+patch.log
+docs/*HANDOFF*.md
+docs/NEXT-SESSION.md
+docs/*STATE-MAP*.md
+.github/copilot-instructions.md
+.github/instructions/
+workings/
+tools.zip
+docs/adr.zip
