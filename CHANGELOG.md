@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.1-16 (2026-12-18)
+- Fix: pycaw missing in release installer, fixed missing python runtime libraryies
+
 ## 2.1.1-15 (2026-12-18)
 - release-reason.yaml keeps one entry per release (version, date, kind fix / feature / docs / build, one-line reason, optional details), newest first. packaging/release_notes.py writes an entry (add_entry, used by the release task) and renders the entry for a tag; the release workflow uses it as the GitHub release text (automatic notes are still appended).
 

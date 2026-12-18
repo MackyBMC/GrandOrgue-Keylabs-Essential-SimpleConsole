@@ -1,6 +1,11 @@
 # Why each release was built, newest first. Written by the release task from what you type; the release workflow
 # turns the entry for the pushed tag into the GitHub release text. kind: fix | feature | docs | build.
 
+- version: "2.1.1-16"
+  date: "2026-12-18"
+  kind: fix
+  summary: "pycaw missing in release installer, fixed missing python runtime libraryies"
+
 - version: "2.1.1-14"
   date: "2026-12-18"
   kind: fix
